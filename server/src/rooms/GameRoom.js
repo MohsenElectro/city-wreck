@@ -383,6 +383,9 @@ export class GameRoom {
     this.state = ROOM_STATES.ACTIVE;
     this._lastTickAt = Date.now();
     this._lastRadarAt = 0;
+    for (const socket of this.sockets.values()) {
+      socket.logStart?.().catch(() => console.warn('Start count unavailable'));
+    }
     this.broadcast('match_start', {
       mode: this.mode, theme: this.theme, target: this.modeController.finishPoint,
       checkpoints: this.modeController.checkpoints, roundTime: this.modeController.durationSec

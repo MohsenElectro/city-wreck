@@ -1,3 +1,4 @@
+import { DEFAULT_SERVER_URL } from './config.js';
 import { DriftCombo } from './shared/DriftCombo.js';
 import { TireTracks } from './vfx/TireTracks.js';
 import { Engine } from './core/Engine.js';
@@ -222,6 +223,14 @@ export class GameApp {
     if (this.isOnline) this.network.disconnect();
     this.isOnline = false;
     this._beginMatch(modeId, themeId, botCount, null);
+    if (navigator.onLine) {
+      const account = this.profile.account;
+      const origin = location.hostname === 'localhost' ? 'http://localhost:3000' : DEFAULT_SERVER_URL.replace('wss:', 'https:');
+      const headers = { 'Content-Type': 'application/json' };
+      if (account && account.url === origin + '/api/account') headers.Authorization = 'Bearer ' + account.token;
+      fetch(origin + '/api/solo', { method: 'POST', headers, redirect: 'error',
+        body: JSON.stringify({ name: this.profile.data.name }) }).catch(() => {});
+    }
   }
 
   _createVehicleEntity(id, name, carId, color, spawn, isLocal, isBot, upgrades) {

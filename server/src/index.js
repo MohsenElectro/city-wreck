@@ -1,3 +1,5 @@
+import { Activity } from './storage/Activity.js';
+import { readFile } from 'node:fs/promises';
 import pg from 'pg';
 import { Accounts } from './storage/Accounts.js';
 import { driverName } from './shared/DriverName.js';
@@ -17,6 +19,7 @@ const db = process.env.DATABASE_URL ? new pg.Pool({
 }) : null;
 db?.on('error', () => console.error('Database connection lost'));
 const accounts = new Accounts(db);
+const activity = new Activity(db);
 const leaderboard = new LeaderboardStore();
 const roomManager = new RoomManager(leaderboard);
 
@@ -52,6 +55,19 @@ const server = http.createServer((req, res) => {
   }
 
   const url = new URL('http://localhost' + (req.url || '/'));
+  if (req.method === 'POST' && (url.pathname.startsWith('/api/admin/') || url.pathname === '/api/solo')) {
+    return activity.handle(req, res, url.pathname, accounts, roomManager, sendJson);
+  }
+  if (req.method === 'GET' && (url.pathname === '/' || /^\/(src|vendor|styles)\/[a-zA-Z0-9_./-]+\.(js|css)$/.test(url.pathname))) {
+    const file = url.pathname === '/' ? '/index.html' : url.pathname;
+    const mime = file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html';
+    readFile(new URL('../../client' + file, import.meta.url)).then(content => {
+      res.writeHead(200, { 'Content-Type': mime + '; charset=utf-8', 'X-Frame-Options': 'DENY',
+        'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-cache' });
+      res.end(content);
+    }).catch(() => sendJson(res, 404, {}));
+    return;
+  }
   if (req.method === 'POST' && url.pathname.startsWith('/api/account/')) {
     return accounts.handle(req, res, url.pathname.slice(13), sendJson);
   }
@@ -130,6 +146,7 @@ wss.on('connection', (ws) => {
       if (!name || (msg.token && account !== name)) {
         return sendError(ws, 'Invalid name or expired session. Sign in again.');
       }
+      msg.logStart = () => activity.start(name, !account);
       msg.saveScore = account ? (score, won) => accounts.record(account, score, won) : null;
       msg.playerName = account || 'G-' + name;
       delete msg.roomName;
@@ -138,13 +155,14 @@ wss.on('connection', (ws) => {
     switch (msg.type) {
       case CLIENT_MSG.CREATE_ROOM: {
         roomManager.createRoom(playerId, ws, msg);
+        ws.logStart = msg.logStart;
         ws.saveScore = msg.saveScore;
         break;
       }
       case CLIENT_MSG.JOIN_ROOM: {
         const res = roomManager.joinRoom(playerId, ws, msg.code, msg);
         if (!res.ok) sendError(ws, res.error);
-        else ws.saveScore = msg.saveScore;
+        else { ws.logStart = msg.logStart; ws.saveScore = msg.saveScore; }
         break;
       }
       case CLIENT_MSG.PLAYER_READY: {
@@ -202,7 +220,7 @@ wss.on('connection', (ws) => {
 });
 
 async function bootstrap() {
-  if (db) await accounts.init();
+  if (db) { await accounts.init(); await activity.init(); }
   await leaderboard.load();
   server.listen(PORT, HOST, () => {
     console.log(`[city-wreck-server] Listening on http://${HOST}:${PORT}`);

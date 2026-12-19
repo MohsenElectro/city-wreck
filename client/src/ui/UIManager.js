@@ -1,3 +1,4 @@
+import { AdminPanel, secureGame } from './AdminPanel.js';
 import { AccountPanel } from '../profile/AccountPanel.js';
 import { GAME_MODES, THEMES, VEHICLE_IDS } from '../shared/Constants.js';
 import { UPGRADE_KEYS, UPGRADE_LABELS } from '../profile/ProfileManager.js';
@@ -102,6 +103,10 @@ export class UIManager {
         </div>
 
         <div id="accountPanel"></div>
+        <div style="font-size:11px;color:var(--muted);margin-top:8px">
+          نام و زمان شروع بازی برای مدیر ثبت می‌شود.
+          <button type="button" id="openAdmin" class="btn">مدیریت</button>
+        </div>
 
         <div class="section-title">حالت بازی</div>
         <div class="grid-4">${modeCards}</div>
@@ -132,6 +137,15 @@ export class UIManager {
     document.getElementById('lobbyStatus').textContent = statusText;
     const panel = new AccountPanel(this.profile, () => this.showLobby());
     panel.mount(document.getElementById('accountPanel'));
+    const admin = new AdminPanel(this);
+    document.getElementById('openAdmin').onclick = () => admin.open();
+    if (!isSecureContext) {
+      const link = document.createElement('a');
+      link.className = 'btn cyan';
+      link.href = secureGame;
+      link.textContent = 'HTTPS';
+      document.getElementById('accountPanel').append(link);
+    }
     const valid = () => !panel.validate || panel.validate();
 
     this.overlay.querySelectorAll('[data-mode]').forEach((el) => {
@@ -164,6 +178,7 @@ export class UIManager {
       const code = document.getElementById('inpRoomCode')?.value?.trim();
       if (code && valid()) this.cb.onJoinRoom?.(code);
     });
+    if (location.hash === '#admin') admin.open();
   }
 
   showGarage() {
@@ -388,7 +403,7 @@ export class UIManager {
             ${won ? 'پیروزی!' : 'پایان مسابقه'}
           </div>
           <div style="margin:6px 0;color:var(--gold);font-size:13px">
-            +${rewards.coinsEarned} سکه &nbsp;|&nbsp; +${rewards.xpEarned} XP ${rewards.leveledUp ? '🎉 ارتقای سطح!' : ''}
+            +${rewards.coinsEarned} سکه  |  +${rewards.xpEarned} XP ${rewards.leveledUp ? '🎉 ارتقای سطح!' : ''}
           </div>
         </div>
 
