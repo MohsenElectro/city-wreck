@@ -1,3 +1,4 @@
+import { DriftCombo } from '../shared/DriftCombo.js';
 import {
   CAR_FLAGS,
   CITY_CONFIG,
@@ -228,6 +229,7 @@ export class GameRoom {
     const p = this.players.get(id);
     if (!p || p.isBot || (p.flags & CAR_FLAGS.WRECKED)) return;
 
+    const oldX = p.x, oldZ = p.z;
     const half = CITY_CONFIG.worldSize / 2;
     if (typeof data.x === 'number' && Number.isFinite(data.x)) {
       p.x = clamp(data.x, -half, half);
@@ -250,7 +252,16 @@ export class GameRoom {
       const serverWrecked = p.flags & CAR_FLAGS.WRECKED;
       p.flags = (data.flags & ~CAR_FLAGS.WRECKED) | serverWrecked;
     }
-    p.lastInputAt = Date.now();
+    const now = Date.now();
+    if (this.state === ROOM_STATES.ACTIVE && p.combo) {
+      const dt = (now - p.lastInputAt) / 1000;
+      const dx = p.x - oldX, dz = p.z - oldZ;
+      const side = Math.abs(dx * Math.cos(p.rotY) - dz * Math.sin(p.rotY));
+      const valid = dt > 0 && dt < 0.25 && (p.flags & CAR_FLAGS.DRIFTING)
+        && Math.abs(p.y) < 0.2 && side > 2 * dt && Math.hypot(dx, dz) < 90 * dt && p.speed > 10;
+      p.score += p.combo.step(valid, Math.max(0, dt || 0));
+    }
+    p.lastInputAt = now;
   }
 
   /**
@@ -506,6 +517,7 @@ export class GameRoom {
       p.hp = spec.maxHp;
       p.maxHp = spec.maxHp;
       p.flags = CAR_FLAGS.NONE;
+      p.combo = new DriftCombo();
       p.score = 0;
       p.takedowns = 0;
       p.checkpointIdx = 0;

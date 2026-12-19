@@ -1,3 +1,4 @@
+import { DriftCombo } from './shared/DriftCombo.js';
 import { TireTracks } from './vfx/TireTracks.js';
 import { Engine } from './core/Engine.js';
 import { CameraRig } from './core/CameraRig.js';
@@ -236,6 +237,7 @@ export class GameApp {
   }
 
   _beginMatch(modeId, themeId, botCount, target) {
+    this.combo = new DriftCombo();
     this.tracks.reset();
     this.themeManager.applyTheme(themeId);
     this.modes.start(modeId, { target });
@@ -445,6 +447,11 @@ export class GameApp {
         }
       }
     }
+
+    const before = this.combo.multiplier;
+    const bonus = this.combo.step(p?.alive && p.drifting && p.grounded, clampedDt);
+    if (p) p.score += bonus;
+    if (this.combo.multiplier > before) this.ui.showCombo('DRIFT ×' + this.combo.multiplier);
 
     // Network sync
     if (this.isOnline && p) {

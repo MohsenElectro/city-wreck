@@ -303,7 +303,7 @@ export class NetworkClient {
    * @param {object} car
    */
   sendInputState(car) {
-    const flags = (car.nitroActive ? 1 : 0) | (car.drifting ? 2 : 0) | (car.shieldActive ? 4 : 0);
+    const flags = (car.nitroActive ? 1 : 0) | (car.drifting ? 4 : 0) | (car.abilityActive ? 2 : 0);
     this.send('input_state', {
       x: car.x,
       y: car.y,
