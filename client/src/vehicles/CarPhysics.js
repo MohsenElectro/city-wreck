@@ -196,22 +196,28 @@ export class CarPhysics {
       accel += stats.nitroPower * 1.15;
     } else {
       car.nitroActive = false;
-      const regenMult = handbrake || Math.abs(lateralVel) > 6 ? 1.85 : 1.0;
+      const regenMult = car.grounded && car.drifting && Math.abs(lateralVel) > 4 ? 1.85 : 1.0;
       car.nitro = Math.min(car.maxNitro, car.nitro + NITRO_REGEN_RATE * regenMult * clampedDt);
     }
 
     // Steering response
-    car.steerAngle += (steer - car.steerAngle) * Math.min(1, 10 * clampedDt);
+    const response = 11 * Math.sqrt(1600 / stats.mass);
+    car.steerAngle += (steer - car.steerAngle) * (1 - Math.exp(-response * clampedDt));
     const speedFactor = Math.min(1, Math.abs(forwardVel) / 8.0);
     const dirSign = forwardVel >= -0.5 ? 1 : -1;
-    const driftBoost = handbrake ? 1.38 : 1.0;
-    const turnRate = stats.handling * driftBoost * speedFactor;
+    const speedRatio = Math.min(1, Math.abs(forwardVel) / stats.maxSpeed);
+    const steeringLimit = 1 - 0.32 * speedRatio ** 2;
+    const turnRate = stats.handling * steeringLimit * (handbrake ? 1.28 : 1);
+    const yaw = car.steerAngle * turnRate * speedFactor * dirSign * clampedDt * (car.grounded ? 1 : 0.3);
+    car.rotY += yaw;
 
-    if (car.grounded) {
-      car.rotY += car.steerAngle * turnRate * dirSign * clampedDt;
-    } else {
-      car.rotY += car.steerAngle * turnRate * 0.3 * dirSign * clampedDt;
-    }
+    // Tires redirect part of the velocity. In flight only the body rotates.
+    const slipYaw = yaw * (!car.grounded ? 1 : handbrake ? 0.85 : 0.35);
+    const cos = Math.cos(slipYaw);
+    const sin = Math.sin(slipYaw);
+    const previousForward = forwardVel;
+    forwardVel = previousForward * cos + lateralVel * sin;
+    lateralVel = lateralVel * cos - previousForward * sin;
 
     // Recompute basis after yaw update
     const nfx = Math.sin(car.rotY);
@@ -241,9 +247,10 @@ export class CarPhysics {
       forwardVel = Math.max(maxReverse, Math.min(maxSpeed, forwardVel));
 
       // Lateral grip vs drift slip
-      const grip = handbrake ? 1.45 : Math.abs(car.steerAngle) > 0.65 && Math.abs(forwardVel) > 22 ? 3.2 : 6.8;
-      lateralVel *= Math.max(0, 1 - grip * clampedDt);
-      car.drifting = (handbrake || Math.abs(lateralVel) > 6.5) && Math.abs(forwardVel) > 10;
+      const grip = handbrake ? 2.4 : 7.5;
+      lateralVel *= Math.exp(-grip * clampedDt);
+      const slipThreshold = handbrake ? 3 : 6.5;
+      car.drifting = Math.abs(lateralVel) > slipThreshold && Math.abs(forwardVel) > 10;
     } else {
       car.drifting = false;
       forwardVel *= Math.max(0, 1 - AIR_DRAG * clampedDt);
