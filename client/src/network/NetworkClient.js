@@ -1,4 +1,4 @@
-import { resolveServerUrl, toHealthUrl } from '../config.js';
+import { DEFAULT_SERVER_URL, resolveServerUrl, toHealthUrl } from '../config.js';
 import { CITY_CONFIG } from '../shared/Constants.js';
 
 /**
@@ -184,9 +184,9 @@ export class NetworkClient {
             return;
           }
           if (msg.type === 'room_joined') {
-            this.roomCode = msg.code || this.roomCode;
+            this.roomCode = msg.room?.code || msg.code || this.roomCode;
             this.playerId = msg.playerId || this.playerId;
-            this.isHost = !!msg.isHost;
+            this.isHost = msg.room ? msg.room.hostId === this.playerId : !!msg.isHost;
           } else if (msg.type === 'world_snapshot' && Array.isArray(msg.entities || msg.players)) {
             const rows = msg.entities || msg.players;
             const active = new Set();
@@ -210,7 +210,7 @@ export class NetworkClient {
           } else if (msg.type === 'radar_snapshot' && Array.isArray(msg.blips)) {
             this.radarBlips = msg.blips;
           }
-          this.emit(msg.type || 'message', msg);
+          this.emit(msg.type === 'error_msg' ? 'error' : msg.type || 'message', msg);
         });
 
         ws.addEventListener('close', () => {
@@ -253,6 +253,7 @@ export class NetworkClient {
       try { this.ws.close(); } catch { /* ignore */ }
       this.ws = null;
     }
+    this.playerId = this.roomCode = null;
     this.connected = false;
     this.connecting = false;
   }
@@ -277,6 +278,7 @@ export class NetworkClient {
       capacity,
       fillBots: settings.fillBots !== false,
       playerName: profile.name,
+      token: this.url === DEFAULT_SERVER_URL || this.url === 'ws://localhost:3000' ? profile.token : undefined,
       vehicleId: profile.carId
     });
   }
@@ -290,6 +292,7 @@ export class NetworkClient {
     this.send('join_room', {
       code: String(code || '').trim().toUpperCase(),
       playerName: profile.name,
+      token: this.url === DEFAULT_SERVER_URL || this.url === 'ws://localhost:3000' ? profile.token : undefined,
       vehicleId: profile.carId
     });
   }

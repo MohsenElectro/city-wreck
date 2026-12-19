@@ -177,6 +177,7 @@ export class InputManager {
    * @param {KeyboardEvent} e
    */
   _handleKeyDown(e) {
+    if (e.target?.matches?.('input, select, textarea')) return;
     if (
       e.code === 'ArrowUp' ||
       e.code === 'ArrowDown' ||

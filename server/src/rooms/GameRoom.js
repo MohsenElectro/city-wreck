@@ -383,6 +383,10 @@ export class GameRoom {
     this.state = ROOM_STATES.ACTIVE;
     this._lastTickAt = Date.now();
     this._lastRadarAt = 0;
+    this.broadcast('match_start', {
+      mode: this.mode, theme: this.theme, target: this.modeController.finishPoint,
+      checkpoints: this.modeController.checkpoints, roundTime: this.modeController.durationSec
+    });
     this.broadcastRoomUpdate();
     this._scheduleNextTick();
   }
@@ -478,6 +482,13 @@ export class GameRoom {
         won: p.id === winnerId,
       }));
 
+    for (const row of standings) {
+      const ws = this.sockets.get(row.id);
+      if (!ws?.saveScore) continue;
+      ws.saveScore(row.score, row.won)
+        .then(profile => this._send(ws, 'account_score', { profile }))
+        .catch(() => this._send(ws, 'account_score', { failed: true }));
+    }
     if (this.leaderboard) {
       for (const p of standings) {
         if (!p.isBot) {

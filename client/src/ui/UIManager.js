@@ -1,3 +1,4 @@
+import { AccountPanel } from '../profile/AccountPanel.js';
 import { GAME_MODES, THEMES, VEHICLE_IDS } from '../shared/Constants.js';
 import { UPGRADE_KEYS, UPGRADE_LABELS } from '../profile/ProfileManager.js';
 import { VEHICLE_SPECS } from '../vehicles/VehicleSpecs.js';
@@ -100,10 +101,7 @@ export class UIManager {
           </div>
         </div>
 
-        <div class="field">
-          <label>نام راننده</label>
-          <input id="inpPlayerName" type="text" maxlength="18" value="${p.name}">
-        </div>
+        <div id="accountPanel"></div>
 
         <div class="section-title">حالت بازی</div>
         <div class="grid-4">${modeCards}</div>
@@ -127,12 +125,14 @@ export class UIManager {
           <div>💻 سیستم: حرکت خودکار • <kbd>A/D</kbd> یا <kbd>←/→</kbd>: فرمان • <kbd>S/↓</kbd>: ترمز • <kbd>Shift</kbd>: دریفت • <kbd>Space</kbd>: نیترو • <kbd>E</kbd>: قدرت</div>
         </div>
 
-        ${statusText ? `<div class="status-line">${statusText}</div>` : ''}
+        <div id="lobbyStatus" class="status-line"></div>
       </div>
     `);
 
-    const nameInp = document.getElementById('inpPlayerName');
-    nameInp?.addEventListener('change', () => this.profile.setName(nameInp.value));
+    document.getElementById('lobbyStatus').textContent = statusText;
+    const panel = new AccountPanel(this.profile, () => this.showLobby());
+    panel.mount(document.getElementById('accountPanel'));
+    const valid = () => !panel.validate || panel.validate();
 
     this.overlay.querySelectorAll('[data-mode]').forEach((el) => {
       el.addEventListener('click', () => {
@@ -149,20 +149,20 @@ export class UIManager {
     });
 
     document.getElementById('btnQuickPlay')?.addEventListener('click', () => {
-      if (nameInp) this.profile.setName(nameInp.value);
+      if (!valid()) return;
       this.cb.onQuickPlay?.(this.selectedMode, this.selectedTheme);
     });
     document.getElementById('btnCreateRoom')?.addEventListener('click', () => {
-      if (nameInp) this.profile.setName(nameInp.value);
+      if (!valid()) return;
       this.showCreateRoom();
     });
     document.getElementById('btnOpenGarage')?.addEventListener('click', () => {
-      if (nameInp) this.profile.setName(nameInp.value);
+      if (!valid()) return;
       this.showGarage();
     });
     document.getElementById('btnJoinCode')?.addEventListener('click', () => {
       const code = document.getElementById('inpRoomCode')?.value?.trim();
-      if (code) this.cb.onJoinRoom?.(code);
+      if (code && valid()) this.cb.onJoinRoom?.(code);
     });
   }
 

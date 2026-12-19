@@ -304,8 +304,13 @@ export class VehicleRenderer {
       activeIds.add(car.id);
 
       let mesh = this.carMeshes.get(car.id);
+      if (mesh && (mesh.userData.model !== car.carId || car.color != null && mesh.userData.originalColor !== car.color)) {
+        this.removeCar(car.id);
+        mesh = null;
+      }
       if (!mesh) {
         mesh = this.createShowcaseMesh(car.carId, car.color);
+        mesh.userData.model = car.carId;
         this.scene.add(mesh);
         this.carMeshes.set(car.id, mesh);
       }
@@ -457,7 +462,7 @@ export class VehicleRenderer {
   clear() {
     for (const mesh of this.carMeshes.values()) {
       mesh.userData.bumper.removeFromParent();
-    this.scene.remove(mesh);
+      this.scene.remove(mesh);
     }
     this.carMeshes.clear();
   }

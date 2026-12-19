@@ -1,3 +1,4 @@
+import { driverName } from '../shared/DriverName.js';
 import { VEHICLE_IDS } from '../shared/Constants.js';
 
 const STORAGE_KEY = 'citywreck_profile_v1';
@@ -33,7 +34,14 @@ function defaultUpgrades() {
  */
 export class ProfileManager {
   constructor() {
+    this.switchAccount(null);
+  }
+
+  switchAccount(account) {
+    this.account = account;
+    this.key = account ? STORAGE_KEY + ':' + account.name : STORAGE_KEY;
     this.data = this._load();
+    if (account) this.data.name = account.name;
   }
 
   /** @returns {object} */
@@ -63,7 +71,7 @@ export class ProfileManager {
   _load() {
     const base = this._createDefault();
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(this.key);
       if (!raw) return base;
       const parsed = JSON.parse(raw);
       const merged = {
@@ -79,6 +87,7 @@ export class ProfileManager {
         };
       }
       if (!VEHICLE_IDS.includes(merged.carId)) merged.carId = VEHICLE_IDS[0];
+      merged.name = driverName(merged.name) || base.name;
       return merged;
     } catch {
       return base;
@@ -87,7 +96,7 @@ export class ProfileManager {
 
   save() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+      localStorage.setItem(this.key, JSON.stringify(this.data));
     } catch {
       // ignore quota errors
     }
@@ -95,11 +104,11 @@ export class ProfileManager {
 
   /** @param {string} name */
   setName(name) {
-    const clean = String(name || '').trim().slice(0, 18);
-    if (clean) {
-      this.data.name = clean;
-      this.save();
-    }
+    const clean = driverName(name);
+    if (!clean || this.account) return false;
+    this.data.name = clean;
+    this.save();
+    return true;
   }
 
   /** @param {string} carId */
@@ -196,6 +205,7 @@ export class ProfileManager {
    */
   toPlayerInfo() {
     return {
+      token: this.account?.token,
       id: this.data.id,
       name: this.data.name,
       carId: this.data.carId,

@@ -109,6 +109,7 @@ export class GameApp {
       if (this.state === 'playing') this.setPaused(true);
     });
     window.addEventListener('keydown', (e) => {
+      if (e.target?.matches?.('input, select, textarea')) return;
       if (e.key === 'Escape' && (this.state === 'playing' || this.state === 'paused')) {
         this.setPaused(this.state === 'playing');
       } else if (e.code === 'KeyC' && this.state === 'playing') {
@@ -147,7 +148,7 @@ export class GameApp {
     this.network.on('match_start', (msg) => {
       this.ui.showCountdown(null);
       this.isOnline = true;
-      this._beginMatch(msg.mode || this.ui.selectedMode, msg.theme || this.ui.selectedTheme, 0, msg.target);
+      this._beginMatch(msg.mode || this.ui.selectedMode, msg.theme || this.ui.selectedTheme, 0, msg.target, msg);
     });
     this.network.on('damage_event', (msg) => {
       if (msg.targetId === this.localPlayer?.id) {
@@ -158,15 +159,25 @@ export class GameApp {
         this.ui.pushKillFeed(`${msg.killerName} 💥 ${msg.victimName}`);
       }
     });
+    this.network.on('account_score', ({ profile, failed }) => {
+      if (failed) this.ui.showCombo('Score save failed');
+      else if (profile?.name === this.profile.account?.name) {
+        Object.assign(this.profile.account, profile);
+        if (this.state === 'lobby') this.ui.showLobby();
+      }
+    });
     this.network.on('match_over', (msg) => {
       if (!this.isOnline || !['playing', 'paused'].includes(this.state)) return;
       this.state = 'results';
-      const lb = msg.leaderboard || this.modes.getLeaderboard(this.entities);
+      const lb = msg.standings?.map((row, i) => ({
+        ...row, rank: i + 1, kills: row.takedowns, isLocal: row.id === this.network.playerId
+      })) || msg.leaderboard || this.modes.getLeaderboard(this.entities);
+      const mine = lb.find(row => row.isLocal);
       const won = msg.winnerId === this.localPlayer?.id;
       const rewards = this.profile.recordMatch({
         won,
-        kills: this.localPlayer?.kills || 0,
-        score: this.localPlayer?.score || 0,
+        kills: mine?.kills ?? this.localPlayer?.kills ?? 0,
+        score: mine?.score ?? this.localPlayer?.score ?? 0,
         dead: !this.localPlayer?.alive
       });
       this.ui.showResults(lb, rewards, won);
@@ -179,6 +190,7 @@ export class GameApp {
   }
 
   async createOnlineRoom(settings) {
+    this.audio.unlock();
     this.ui.showLobby('در حال اتصال به سرور...');
     const ok = await this.network.connect();
     if (!ok) {
@@ -189,6 +201,7 @@ export class GameApp {
   }
 
   async joinOnlineRoom(code) {
+    this.audio.unlock();
     const ok = await this.network.connect();
     if (!ok) {
       this.ui.showLobby('اتصال به سرور برقرار نشد.');
@@ -206,6 +219,7 @@ export class GameApp {
   }
 
   startOfflineMatch(modeId, themeId, botCount = 9) {
+    if (this.isOnline) this.network.disconnect();
     this.isOnline = false;
     this._beginMatch(modeId, themeId, botCount, null);
   }
@@ -236,11 +250,15 @@ export class GameApp {
     return car;
   }
 
-  _beginMatch(modeId, themeId, botCount, target) {
+  _beginMatch(modeId, themeId, botCount, target, online = {}) {
     this.combo = new DriftCombo();
     this.tracks.reset();
     this.themeManager.applyTheme(themeId);
-    this.modes.start(modeId, { target });
+    this.modes.start(modeId, { target, roundTime: online.roundTime });
+    if (modeId === 'checkpoint_chaos' && online.checkpoints?.length) {
+      this.modes.checkpoints = online.checkpoints;
+      this.modes.target = online.checkpoints[0];
+    }
     this.beacons.setTarget?.({ x: this.modes.target.x, z: this.modes.target.z }, this.modes.target.radius || 18);
     if (this.modes.zone?.active) {
       this.beacons.setZone?.({ x: this.modes.zone.x, z: this.modes.zone.z }, this.modes.zone.radius);
@@ -256,7 +274,7 @@ export class GameApp {
       : { x: 0, y: 0, z: 180, rotY: 0 };
 
     this.localPlayer = this._createVehicleEntity(
-      this.network.playerId || pData.id,
+      this.isOnline ? this.network.playerId : pData.id,
       pData.name,
       pData.carId,
       pData.color,
@@ -320,6 +338,7 @@ export class GameApp {
   }
 
   returnToLobby() {
+    if (this.isOnline) this.network.disconnect();
     this.state = 'lobby';
     this.ui.setHudVisible(false);
     this.ui.showLobby();
@@ -463,11 +482,19 @@ export class GameApp {
     }
 
     // Mode update
+    const finished = this.modes.finished;
     const modeRes = this.modes.update(clampedDt, this.entities);
+    if (this.isOnline && !finished && modeRes.reason === 'destination') {
+      this.network.sendInputState(p);
+      this.network.sendReachObjective();
+    }
     if (modeRes.checkpointHit) {
       this.beacons.setTarget?.({ x: this.modes.target.x, z: this.modes.target.z }, this.modes.target.radius || 18);
       this.ui.showCombo('✓ چک‌پوینت +100');
-      if (this.isOnline) this.network.sendReachObjective(this.modes.checkpointIndex);
+      if (this.isOnline) {
+        this.network.sendInputState(p);
+        this.network.sendReachObjective((this.modes.checkpointIndex + this.modes.checkpoints.length - 1) % this.modes.checkpoints.length);
+      }
     }
     if (this.modes.zone?.active) {
       this.beacons.setZone?.({ x: this.modes.zone.x, z: this.modes.zone.z }, this.modes.zone.radius);

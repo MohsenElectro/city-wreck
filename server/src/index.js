@@ -1,3 +1,6 @@
+import pg from 'pg';
+import { Accounts } from './storage/Accounts.js';
+import { driverName } from './shared/DriverName.js';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
@@ -9,6 +12,11 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
 const startedAt = Date.now();
 
+const db = process.env.DATABASE_URL ? new pg.Pool({
+  connectionString: process.env.DATABASE_URL, max: 4, connectionTimeoutMillis: 7000
+}) : null;
+db?.on('error', () => console.error('Database connection lost'));
+const accounts = new Accounts(db);
 const leaderboard = new LeaderboardStore();
 const roomManager = new RoomManager(leaderboard);
 
@@ -43,12 +51,15 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  const url = new URL('http://localhost' + (req.url || '/'));
+  if (req.method === 'POST' && url.pathname.startsWith('/api/account/')) {
+    return accounts.handle(req, res, url.pathname.slice(13), sendJson);
+  }
 
   if (req.method === 'GET' && url.pathname === '/health') {
     const stats = roomManager.getStats();
     sendJson(res, 200, {
-      ok: true,
+      ok: true, accounts: !!db,
       rooms: stats.rooms,
       players: stats.players,
       uptime: Math.floor((Date.now() - startedAt) / 1000),
@@ -57,7 +68,13 @@ const server = http.createServer((req, res) => {
   }
 
   if (req.method === 'GET' && url.pathname === '/api/leaderboard') {
-    const limit = Number(url.searchParams.get('limit')) || 50;
+    const limit = Math.min(100, Math.max(1, Math.trunc(Number(url.searchParams.get('limit')) || 50)));
+    if (db) {
+      db.query('SELECT name,score,wins,matches,best FROM cw_drivers WHERE matches>0 ORDER BY score DESC, name LIMIT $1', [limit])
+        .then(({ rows }) => sendJson(res, 200, { ok: true, entries: rows }))
+        .catch(() => sendJson(res, 503, { ok: false }));
+      return;
+    }
     sendJson(res, 200, {
       ok: true,
       entries: leaderboard.getTop(limit),
@@ -107,14 +124,27 @@ wss.on('connection', (ws) => {
 
     if (!msg || typeof msg.type !== 'string') return;
 
+    if ([CLIENT_MSG.CREATE_ROOM, CLIENT_MSG.JOIN_ROOM].includes(msg.type)) {
+      const name = driverName(msg.playerName);
+      const account = accounts.session(msg.token);
+      if (!name || (msg.token && account !== name)) {
+        return sendError(ws, 'Invalid name or expired session. Sign in again.');
+      }
+      msg.saveScore = account ? (score, won) => accounts.record(account, score, won) : null;
+      msg.playerName = account || 'G-' + name;
+      delete msg.roomName;
+      delete msg.name;
+    }
     switch (msg.type) {
       case CLIENT_MSG.CREATE_ROOM: {
         roomManager.createRoom(playerId, ws, msg);
+        ws.saveScore = msg.saveScore;
         break;
       }
       case CLIENT_MSG.JOIN_ROOM: {
         const res = roomManager.joinRoom(playerId, ws, msg.code, msg);
         if (!res.ok) sendError(ws, res.error);
+        else ws.saveScore = msg.saveScore;
         break;
       }
       case CLIENT_MSG.PLAYER_READY: {
@@ -172,6 +202,7 @@ wss.on('connection', (ws) => {
 });
 
 async function bootstrap() {
+  if (db) await accounts.init();
   await leaderboard.load();
   server.listen(PORT, HOST, () => {
     console.log(`[city-wreck-server] Listening on http://${HOST}:${PORT}`);
@@ -180,6 +211,7 @@ async function bootstrap() {
 
 async function shutdown() {
   await leaderboard.flush();
+  await db?.end();
   wss.close();
   server.close(() => process.exit(0));
 }
