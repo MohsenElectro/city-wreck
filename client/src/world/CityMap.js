@@ -87,21 +87,31 @@ function createRoadGridTexture(accentHex = 0x00e5ff, secondaryHex = 0xff2bd6) {
   const a = '#' + accentHex.toString(16).padStart(6, '0');
   const b = '#' + secondaryHex.toString(16).padStart(6, '0');
 
-  // Glowing kerbs
+  // Visible road strips occupy 0..30px and 226..256px; 30..226px is covered by the block pad.
+  // Glowing sidewalk kerbs at 28..31px and 225..228px (X and Y axes)
   ctx.fillStyle = a;
-  ctx.fillRect(0, 0, 256, 4);
-  ctx.fillRect(0, 252, 256, 4);
+  ctx.fillRect(0, 28, 256, 3);
+  ctx.fillRect(0, 225, 256, 3);
   ctx.fillStyle = b;
-  ctx.fillRect(0, 0, 4, 256);
-  ctx.fillRect(252, 0, 4, 256);
+  ctx.fillRect(28, 0, 3, 256);
+  ctx.fillRect(225, 0, 3, 256);
 
-  // Dashed lane lines
-  ctx.fillStyle = 'rgba(255,255,255,0.32)';
-  for (let y = 12; y < 256; y += 32) {
-    ctx.fillRect(126, y, 4, 16);
+  // Center dashed lines at 0..2px / 254..256px
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  for (let t = 8; t < 256; t += 32) {
+    ctx.fillRect(t, 0, 14, 2);
+    ctx.fillRect(t, 254, 14, 2);
+    ctx.fillRect(0, t, 2, 14);
+    ctx.fillRect(254, t, 2, 14);
   }
-  for (let x = 12; x < 256; x += 32) {
-    ctx.fillRect(x, 126, 16, 4);
+
+  // Lane dashes at 15px / 241px
+  ctx.fillStyle = 'rgba(255,255,255,0.28)';
+  for (let t = 16; t < 256; t += 32) {
+    ctx.fillRect(t, 15, 10, 2);
+    ctx.fillRect(t, 241, 10, 2);
+    ctx.fillRect(15, t, 2, 10);
+    ctx.fillRect(241, t, 2, 10);
   }
 
   const tex = new THREE.CanvasTexture(c);
@@ -167,8 +177,11 @@ export class CityMap {
     // Road grid plane (1 draw call) with procedural lane/kerb texture
     const roadTex = createRoadGridTexture(palette.accentPrimary, palette.accentSecondary);
     const roadMat = new THREE.MeshStandardMaterial({
-      color: palette.road,
+      color: 0xffffff,
       map: roadTex || null,
+      emissive: 0xffffff,
+      emissiveMap: roadTex || null,
+      emissiveIntensity: 0.42,
       roughness: palette.roadRoughness,
       metalness: palette.roadMetalness,
     });
@@ -482,9 +495,16 @@ export class CityMap {
    */
   _applyPalette(palette) {
     if (this._materials.road) {
-      this._materials.road.color.setHex(palette.road);
+      const roadTex = createRoadGridTexture(palette.accentPrimary, palette.accentSecondary);
+      if (this._materials.road.map && this._materials.road.map !== roadTex) {
+        this._materials.road.map.dispose();
+      }
+      this._materials.road.color.setHex(0xffffff);
+      this._materials.road.map = roadTex || null;
+      this._materials.road.emissiveMap = roadTex || null;
       this._materials.road.roughness = palette.roadRoughness;
       this._materials.road.metalness = palette.roadMetalness;
+      this._materials.road.needsUpdate = true;
     }
     if (this._materials.ground) this._materials.ground.color.setHex(palette.ground);
     if (this._materials.building) this._materials.building.color.setHex(palette.buildingBase);

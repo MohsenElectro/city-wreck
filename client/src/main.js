@@ -331,15 +331,18 @@ export class GameApp {
         }
       }
 
-      if (p.nitroActive) this.particles.spawnNitroFlame?.(p);
-      if (p.drifting && Math.abs(p.speed || 0) > 8) this.particles.spawnDriftSmoke?.(p);
-      if (p.hp < (p.maxHp || 100) * 0.4) this.particles.spawnEngineSmoke?.(p);
+      if (p.nitroActive) this.particles.spawnNitroFlame?.(p.x, p.y || 0, p.z, p.rotY || 0);
+      if (p.drifting && Math.abs(p.speed || 0) > 8) this.particles.spawnDriftSmoke?.(p.x, p.y || 0, p.z);
+      if (p.hp < (p.maxHp || 100) * 0.4) {
+        this.particles.spawnEngineSmoke?.(p.x, p.y || 0, p.z, 1 - p.hp / Math.max(1, p.maxHp || 100));
+      }
 
       const maxSpd = Math.max(1, p.stats?.maxSpeed || 55);
       this.audio.updateEngine?.(Math.min(1, Math.abs(p.speed || 0) / maxSpd), !!p.nitroActive, !!p.drifting);
 
       if (inp.ability && this.physics.activateAbility) {
         this.physics.activateAbility(p);
+        this.input.consumeAbilityPress?.();
       }
       if (p.shockwavePulse) {
         p.shockwavePulse = false;

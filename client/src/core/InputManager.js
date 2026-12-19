@@ -141,6 +141,14 @@ export class InputManager {
    */
   _handlePointerDown(e) {
     if (e.pointerType !== 'touch') return;
+    const target = e.target;
+    if (
+      target &&
+      typeof target.closest === 'function' &&
+      (target.closest('#overlay.show') || target.closest('button, input, select, a, label'))
+    ) {
+      return;
+    }
     this._isTouch = true;
 
     const now = performance.now();
