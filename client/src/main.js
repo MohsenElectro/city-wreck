@@ -355,7 +355,7 @@ export class GameApp {
       }
 
       const maxSpd = Math.max(1, p.stats?.maxSpeed || 55);
-      this.audio.updateEngine?.(Math.min(1, Math.abs(p.speed || 0) / maxSpd), !!p.nitroActive, !!p.drifting);
+      this.audio.updateEngine?.(Math.min(1, Math.abs(p.speed || 0) / maxSpd), !!p.nitroActive, !!p.drifting, p.carId);
 
       if (inp.ability && this.physics.activateAbility) {
         this.physics.activateAbility(p);

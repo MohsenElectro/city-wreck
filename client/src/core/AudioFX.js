@@ -2,6 +2,12 @@
  * Procedural Web Audio API synthesizer for engine, nitro, drift, impacts, and UI cues.
  * Zero external audio assets required.
  */
+const ENGINES = {
+  speedster: { idle: 67, range: 196, gears: 6, harmonic: 2.01, filter: 1.3 },
+  bruiser: { idle: 48, range: 142, gears: 5, harmonic: 1.49, filter: 0.94 },
+  juggernaut: { idle: 34, range: 96, gears: 4, harmonic: 1.97, filter: 0.72 }
+};
+
 export class AudioFX {
   constructor() {
     this._ctx = null;
@@ -93,6 +99,7 @@ export class AudioFX {
   stopEngine() {
     if (!this._unlocked || !this._driving) return;
     this._driving = false;
+    this.gear = 0;
     const now = this._ctx.currentTime;
     for (const node of [this._engineGain, this._driftGain]) {
       node.gain.setTargetAtTime(0, now, 0.015);
@@ -105,17 +112,34 @@ export class AudioFX {
    * @param {boolean} nitroActive
    * @param {boolean} drifting
    */
-  updateEngine(speedRatio = 0, nitroActive = false, drifting = false) {
+  updateEngine(speedRatio = 0, nitroActive = false, drifting = false, model = 'bruiser') {
     if (!this._unlocked || !this._ctx || !this._engineGain) return;
     const now = this._ctx.currentTime;
     this._driving = true;
     const r = Math.max(0, Math.min(1.4, speedRatio));
-    const baseFreq = 48 + r * 145 + (nitroActive ? 45 : 0);
+    const engine = ENGINES[model] || ENGINES.bruiser;
+    const stage = r * engine.gears;
+    if (!this.gear || this.model !== model) {
+      this.model = model;
+      this.gear = Math.min(engine.gears, 1 + Math.floor(stage));
+      this.shiftUntil = 0;
+    } else if (now >= this.shiftUntil) {
+      const up = stage >= this.gear && this.gear < engine.gears;
+      const down = stage < this.gear - 1.22 && this.gear > 1;
+      if (up || down) {
+        this.gear += up ? 1 : -1;
+        this.shiftUntil = now + 0.115;
+      }
+    }
+    const rpm = Math.max(0, Math.min(1.15, stage - this.gear + 1));
+    const rev = this.gear === 1 ? rpm : 0.53 + 0.47 * rpm;
+    const dip = now < this.shiftUntil ? 0.58 : 1;
+    const baseFreq = engine.idle + rev * engine.range + (nitroActive ? 30 : 0);
 
     this._engineOsc1.frequency.setTargetAtTime(baseFreq, now, 0.04);
-    this._engineOsc2.frequency.setTargetAtTime(baseFreq * 1.98, now, 0.04);
-    this._engineFilter.frequency.setTargetAtTime(280 + r * 900 + (nitroActive ? 600 : 0), now, 0.05);
-    this._engineGain.gain.setTargetAtTime(0.06 + r * 0.1 + (nitroActive ? 0.05 : 0), now, 0.05);
+    this._engineOsc2.frequency.setTargetAtTime(baseFreq * engine.harmonic, now, 0.04);
+    this._engineFilter.frequency.setTargetAtTime(engine.filter * (280 + rev * 900 + (nitroActive ? 600 : 0)), now, 0.05);
+    this._engineGain.gain.setTargetAtTime(dip * (0.06 + r * 0.1 + (nitroActive ? 0.05 : 0)), now, 0.05);
 
     if (this._driftGain) {
       const targetDrift = drifting && r > 0.12 ? Math.min(0.16, 0.05 + r * 0.08) : 0;
