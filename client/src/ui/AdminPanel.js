@@ -1,6 +1,8 @@
 import { DEFAULT_SERVER_URL } from '../config.js';
 
-export const secureGame = DEFAULT_SERVER_URL.replace('wss:', 'https:');
+export const secureGame = 'https://game.mohsen.loc.cc';
+const apiOrigin = DEFAULT_SERVER_URL.replace('wss:', 'https:');
+const localOrigin = 'http://localhost:3000';
 
 export class AdminPanel {
   constructor(ui) {
@@ -9,7 +11,8 @@ export class AdminPanel {
   }
 
   async request(action, body = {}) {
-    const response = await fetch('/api/admin/' + action, {
+    const origin = location.origin === localOrigin ? localOrigin : apiOrigin;
+    const response = await fetch(origin + '/api/admin/' + action, {
       method: 'POST', redirect: 'error',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + this.token },
       body: JSON.stringify(body)
@@ -20,7 +23,7 @@ export class AdminPanel {
   }
 
   open() {
-    if (location.origin !== secureGame && location.origin !== 'http://localhost:3000') {
+    if (![secureGame, apiOrigin, localOrigin].includes(location.origin)) {
       location.assign(secureGame + '/#admin');
       return;
     }
