@@ -219,6 +219,10 @@ export class VehicleRenderer {
 
     group.userData = {
       bodyGroup,
+      bumper: diffuser,
+      mount: diffuser.position.clone(),
+      lamps: [tlL, tlR, lightBar],
+      damage: 0,
       bodyMat,
       originalColor: bodyColor,
       wheels,
@@ -285,6 +289,29 @@ export class VehicleRenderer {
       // Visual damage tilt & wreck state
       const idStr = String(car.id);
       const hpRatio = Math.max(0, Math.min(1, car.hp / Math.max(1, car.maxHp)));
+      const damage = hpRatio <= 0.25 ? 3 : hpRatio <= 0.5 ? 2 : hpRatio <= 0.75 ? 1 : 0;
+      if (damage !== ud.damage) {
+        ud.damage = damage;
+        ud.bodyMat.color.set(ud.originalColor).multiplyScalar(1 - damage * 0.19);
+        body.scale.z = 1 - damage * 0.025;
+        ud.lamps.forEach((lamp, index) => { lamp.visible = index >= damage; });
+        if (damage === 3) {
+          this.scene.attach(ud.bumper);
+          ud.fall = 0;
+        } else {
+          body.add(ud.bumper);
+          ud.bumper.position.copy(ud.mount);
+          ud.bumper.rotation.set(0, 0, damage * 0.065);
+          ud.bumper.scale.setScalar(1);
+          ud.bumper.visible = true;
+        }
+      }
+      if (damage === 3 && ud.bumper.visible) {
+        ud.fall += dt;
+        ud.bumper.position.y = Math.max(0.13, ud.bumper.position.y + (3 - 15 * ud.fall) * dt);
+        if (ud.bumper.position.y > 0.13) ud.bumper.rotation.x += 8 * dt;
+        ud.bumper.visible = ud.fall < 2;
+      }
       const damageTilt = (1 - hpRatio) * 0.08 * Math.sin(idStr.length * 3.1);
       body.rotation.x = car.pitch || 0;
       body.rotation.z = (car.roll || 0) + damageTilt;
@@ -382,6 +409,7 @@ export class VehicleRenderer {
   removeCar(id) {
     const mesh = this.carMeshes.get(id);
     if (!mesh) return;
+    mesh.userData.bumper.removeFromParent();
     this.scene.remove(mesh);
     this.carMeshes.delete(id);
   }
@@ -391,7 +419,8 @@ export class VehicleRenderer {
    */
   clear() {
     for (const mesh of this.carMeshes.values()) {
-      this.scene.remove(mesh);
+      mesh.userData.bumper.removeFromParent();
+    this.scene.remove(mesh);
     }
     this.carMeshes.clear();
   }
