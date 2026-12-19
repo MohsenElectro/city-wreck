@@ -2,13 +2,13 @@ import { VEHICLE_IDS } from '../shared/Constants.js';
 
 const STORAGE_KEY = 'citywreck_profile_v1';
 
-export const UPGRADE_KEYS = ['speed', 'accel', 'armor', 'nitro', 'handling'];
+export const UPGRADE_KEYS = ['engine', 'armor', 'bumper', 'nitro', 'handling'];
 export const UPGRADE_LABELS = {
-  speed: 'سرعت',
-  accel: 'شتاب',
+  engine: 'موتور',
   armor: 'زره',
+  bumper: 'سپر ضربه‌گیر',
   nitro: 'نیترو',
-  handling: 'کنترل'
+  handling: 'فرمان‌پذیری'
 };
 
 /**
@@ -24,7 +24,7 @@ function makePlayerId() {
  * @returns {Record<string, number>}
  */
 function defaultUpgrades() {
-  return { speed: 0, accel: 0, armor: 0, nitro: 0, handling: 0 };
+  return { engine: 0, armor: 0, bumper: 0, nitro: 0, handling: 0 };
 }
 
 /**

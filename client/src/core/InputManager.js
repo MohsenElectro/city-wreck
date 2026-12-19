@@ -6,7 +6,7 @@ export class InputManager {
    * @param {HTMLElement} [domRoot=document.body]
    */
   constructor(domRoot = document.body) {
-    this.domRoot = domRoot;
+    this.domRoot = !domRoot || domRoot === document ? document.body : domRoot;
     this._keys = new Set();
     this._abilityQueued = false;
 
@@ -45,11 +45,13 @@ export class InputManager {
     const nitro = this._keys.has('Space') || this._touchState.nitro;
 
     return {
-      throttle: up ? 1 : 0,
+      throttle: (up ? 1 : 0) - (down ? 1 : 0),
+      forward: up ? 1 : 0,
       brake: down ? 1 : 0,
       steer: (left ? 1 : 0) - (right ? 1 : 0),
       handbrake,
       nitro,
+      ability: this._abilityQueued,
       abilityPressed: this._abilityQueued,
     };
   }
@@ -102,10 +104,39 @@ export class InputManager {
   }
 
   /**
-   * Create lightweight touch controls hidden by default on desktop.
+   * Bind to existing #touchControls [data-ctrl] buttons in index.html if present;
+   * otherwise create lightweight touch controls hidden by default on desktop.
    */
   _buildTouchControls() {
-    if (!this.domRoot || typeof document === 'undefined') return;
+    if (typeof document === 'undefined') return;
+
+    const existing = document.getElementById('touchControls');
+    if (existing) {
+      this._touchContainer = existing;
+      const buttons = existing.querySelectorAll('[data-ctrl]');
+      buttons.forEach((btn) => {
+        const key = btn.getAttribute('data-ctrl');
+        const isAbility = key === 'ability';
+        const setDown = (down) => {
+          if (isAbility) {
+            if (down) this._abilityQueued = true;
+          } else if (key in this._touchState) {
+            this._touchState[key] = down;
+          }
+          btn.classList.toggle('active', down);
+        };
+        btn.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          setDown(true);
+        });
+        btn.addEventListener('pointerup', () => setDown(false));
+        btn.addEventListener('pointercancel', () => setDown(false));
+        btn.addEventListener('pointerleave', () => setDown(false));
+      });
+      return;
+    }
+
+    if (!this.domRoot) return;
 
     const container = document.createElement('div');
     container.className = 'touch-controls';

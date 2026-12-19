@@ -73,7 +73,7 @@ export class UIManager {
   showLobby(statusText = '') {
     this.setHudVisible(false);
     const p = this.profile.data;
-    const spec = VEHICLE_SPECS[p.carId] || VEHICLE_SPECS.interceptor;
+    const spec = VEHICLE_SPECS[p.carId] || VEHICLE_SPECS.speedster;
 
     const modeCards = Object.values(GAME_MODES).map((m) => `
       <button class="card ${this.selectedMode === m.id ? 'sel' : ''}" data-mode="${m.id}">
@@ -96,7 +96,7 @@ export class UIManager {
             <span class="chip cyan">سطح ${p.level}</span>
             <span class="chip gold">🪙 ${p.coins}</span>
             <span class="chip">🏆 ${p.stats.wins} برد</span>
-            <span class="chip">${spec?.name || p.carId}</span>
+            <span class="chip">${spec?.nameFa || p.carId}</span>
           </div>
         </div>
 
@@ -167,11 +167,12 @@ export class UIManager {
     const up = this.profile.getUpgrades(p.carId);
 
     const carCards = VEHICLE_IDS.map((id) => {
-      const s = VEHICLE_SPECS[id] || { name: id, role: '' };
+      const s = VEHICLE_SPECS[id] || { nameFa: id, ability: { nameFa: '', desc: '' } };
       return `
         <button class="card ${p.carId === id ? 'sel' : ''}" data-car="${id}">
-          <div style="font-weight:900;font-size:14px">${s.name || id}</div>
-          <div style="font-size:11px;color:var(--muted)">${s.abilityName || ''}</div>
+          <div style="font-weight:900;font-size:14px">${s.nameFa || id}</div>
+          <div style="font-size:11px;color:var(--accent-2);margin-top:2px">${s.ability?.nameFa || ''}</div>
+          <div style="font-size:10px;color:var(--muted)">${s.ability?.desc || ''}</div>
         </button>
       `;
     }).join('');
@@ -460,5 +461,24 @@ export class UIManager {
     this.comboEl.classList.remove('pop');
     void this.comboEl.offsetWidth;
     this.comboEl.classList.add('pop');
+  }
+
+  /**
+   * Displays a countdown number (or "GO!") in the center overlay.
+   * @param {number|string|null} sec
+   */
+  showCountdown(sec) {
+    if (!this.countdownEl) return;
+    if (sec === null || sec === undefined || sec === '') {
+      this.countdownEl.textContent = '';
+      this.countdownEl.classList.remove('pop', 'go');
+      return;
+    }
+    const isGo = sec === 0 || sec === 'GO' || sec === 'GO!';
+    this.countdownEl.textContent = isGo ? 'GO!' : String(sec);
+    this.countdownEl.classList.remove('pop', 'go');
+    void this.countdownEl.offsetWidth;
+    this.countdownEl.classList.add('pop');
+    if (isGo) this.countdownEl.classList.add('go');
   }
 }

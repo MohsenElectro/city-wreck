@@ -16,7 +16,6 @@ import { NetworkClient } from './network/NetworkClient.js';
 import { ClientModeManager } from './modes/ClientModeManager.js';
 import { MinimapRadar } from './ui/MinimapRadar.js';
 import { UIManager } from './ui/UIManager.js';
-import { CITY_CONFIG } from './shared/Constants.js';
 
 /**
  * Root application orchestrator connecting core engine, world, physics,
@@ -27,7 +26,7 @@ export class GameApp {
     this.canvas = document.getElementById('game');
     this.engine = new Engine(this.canvas);
     this.cameraRig = new CameraRig(this.engine.camera);
-    this.input = new InputManager(document);
+    this.input = new InputManager(document.body);
     this.audio = new AudioFX();
 
     this.themeManager = new ThemeManager(this.engine.scene, this.engine.renderer);
@@ -46,7 +45,7 @@ export class GameApp {
     this.radar = new MinimapRadar(document.getElementById('minimapCanvas'));
 
     this.ui = new UIManager(this.profile, {
-      onThemeChange: (themeId) => this.themeManager.apply(themeId),
+      onThemeChange: (themeId) => this.themeManager.applyTheme(themeId),
       onCarChange: (carId, color) => this._syncGaragePreview(carId, color),
       onQuickPlay: (mode, theme) => this.startOfflineMatch(mode, theme, 9),
       onCreateRoom: (settings) => this.createOnlineRoom(settings),
@@ -54,6 +53,7 @@ export class GameApp {
       onStartOnline: () => this.network.startMatch(),
       onLeaveRoom: () => {
         this.network.disconnect();
+        this.state = 'lobby';
         this.ui.showLobby();
       },
       onResume: () => this.setPaused(false),
@@ -74,11 +74,10 @@ export class GameApp {
   }
 
   _initWorld() {
-    this.themeManager.apply(this.ui.selectedTheme);
+    this.themeManager.applyTheme(this.ui.selectedTheme);
     this.cityMap.build?.();
     this.ui.hideBoot();
 
-    // Check URL for direct room invite
     const params = new URLSearchParams(window.location.search);
     const inviteRoom = params.get('room');
     if (inviteRoom) {
@@ -88,7 +87,10 @@ export class GameApp {
       this.ui.showLobby();
     }
 
-    this.engine.start((dt) => this._tick(dt));
+    this.engine.start({
+      fixedUpdate: (dt) => this._fixedUpdate(dt),
+      renderUpdate: (dt) => this._renderUpdate(dt)
+    });
   }
 
   _bindHudButtons() {
@@ -110,26 +112,54 @@ export class GameApp {
   }
 
   _bindNetworkEvents() {
-    this.network.on('room_created', (msg) => {
-      this.network.roomCode = msg.code;
-      this.network.isHost = true;
-      this.state = 'waiting';
-      this.ui.showWaitingRoom(msg.code, this.network.generateInviteLink(msg.code), msg.players || [], true);
-    });
     this.network.on('room_joined', (msg) => {
-      this.network.roomCode = msg.code;
-      this.network.isHost = !!msg.isHost;
       this.state = 'waiting';
-      this.ui.showWaitingRoom(msg.code, this.network.generateInviteLink(msg.code), msg.players || [], this.network.isHost);
+      this.ui.showWaitingRoom(
+        this.network.roomCode,
+        this.network.generateInviteLink(this.network.roomCode),
+        msg.players || [],
+        this.network.isHost
+      );
     });
     this.network.on('room_update', (msg) => {
       if (this.state === 'waiting') {
-        this.ui.showWaitingRoom(this.network.roomCode, this.network.generateInviteLink(), msg.players || [], this.network.isHost);
+        this.ui.showWaitingRoom(
+          this.network.roomCode,
+          this.network.generateInviteLink(),
+          msg.players || [],
+          this.network.isHost
+        );
       }
     });
+    this.network.on('countdown', (msg) => {
+      this.ui.showCountdown(msg.seconds ?? msg.sec ?? 0);
+    });
     this.network.on('match_start', (msg) => {
+      this.ui.showCountdown(null);
       this.isOnline = true;
       this._beginMatch(msg.mode || this.ui.selectedMode, msg.theme || this.ui.selectedTheme, 0, msg.target);
+    });
+    this.network.on('damage_event', (msg) => {
+      if (msg.targetId === this.localPlayer?.id) {
+        this.ui.flashDamage(0.75);
+        this.audio.playImpact?.(0.7);
+      }
+      if (msg.killerName && msg.victimName) {
+        this.ui.pushKillFeed(`${msg.killerName} 💥 ${msg.victimName}`);
+      }
+    });
+    this.network.on('match_over', (msg) => {
+      if (this.state !== 'playing') return;
+      this.state = 'results';
+      const lb = msg.leaderboard || this.modes.getLeaderboard(this.entities);
+      const won = msg.winnerId === this.localPlayer?.id;
+      const rewards = this.profile.recordMatch({
+        won,
+        kills: this.localPlayer?.kills || 0,
+        score: this.localPlayer?.score || 0,
+        dead: !this.localPlayer?.alive
+      });
+      this.ui.showResults(lb, rewards, won);
     });
     this.network.on('error', (msg) => {
       if (this.state === 'lobby') {
@@ -160,6 +190,7 @@ export class GameApp {
   _syncGaragePreview(carId, color) {
     if (this.localPlayer) {
       this.localPlayer.carId = carId;
+      this.localPlayer.vehicleId = carId;
       this.localPlayer.color = color;
     }
   }
@@ -169,69 +200,77 @@ export class GameApp {
     this._beginMatch(modeId, themeId, botCount, null);
   }
 
+  _createVehicleEntity(id, name, carId, color, spawn, isLocal, isBot, upgrades) {
+    const stats = computeEffectiveStats(carId, upgrades);
+    const car = this.physics.createCarState
+      ? this.physics.createCarState({ id, name, vehicleId: carId, carId, color, spawn, stats, isLocal, isBot })
+      : {
+          id, name, carId, vehicleId: carId, color, isLocal, isBot,
+          x: spawn.x, y: spawn.y || 0, z: spawn.z, rotY: spawn.rotY || 0, yaw: spawn.rotY || 0,
+          vx: 0, vz: 0, speed: 0, hp: stats.maxHp || 100, maxHp: stats.maxHp || 100,
+          nitro: 1, nitroActive: false, alive: true, score: 0, kills: 0, stats
+        };
+    car.carId = carId;
+    car.vehicleId = carId;
+    car.name = name;
+    car.color = color;
+    car.isLocal = isLocal;
+    car.isBot = isBot;
+    car.alive = car.alive !== false;
+    car.score = car.score || 0;
+    car.kills = car.kills || 0;
+    car.yaw = car.rotY ?? car.yaw ?? 0;
+    return car;
+  }
+
   _beginMatch(modeId, themeId, botCount, target) {
-    this.themeManager.apply(themeId);
+    this.themeManager.applyTheme(themeId);
     this.modes.start(modeId, { target });
-    this.beacons.setTarget?.(this.modes.target.x, this.modes.target.z);
+    this.beacons.setTarget?.({ x: this.modes.target.x, z: this.modes.target.z }, this.modes.target.radius || 18);
+    if (this.modes.zone?.active) {
+      this.beacons.setZone?.({ x: this.modes.zone.x, z: this.modes.zone.z }, this.modes.zone.radius);
+    } else {
+      this.beacons.setZone?.(null, 0);
+    }
 
     this.entities = [];
+    const total = 1 + botCount;
     const pData = this.profile.data;
-    const stats = computeEffectiveStats(pData.carId, this.profile.getUpgrades(pData.carId));
-    this.localPlayer = {
-      id: pData.id,
-      name: pData.name,
-      carId: pData.carId,
-      color: pData.color,
-      isLocal: true,
-      isBot: false,
-      x: 0,
-      y: 0,
-      z: 180,
-      yaw: 0,
-      vx: 0,
-      vz: 0,
-      speed: 0,
-      steer: 0,
-      hp: stats.maxHp || 100,
-      maxHp: stats.maxHp || 100,
-      nitro: 1,
-      nitroActive: false,
-      abilityCd: 0,
-      abilityMaxCd: stats.abilityCooldown || 8,
-      alive: true,
-      score: 0,
-      kills: 0,
-      stats
-    };
+    const mySpawn = this.cityMap.getSpawnTransform
+      ? this.cityMap.getSpawnTransform(0, total)
+      : { x: 0, y: 0, z: 180, rotY: 0 };
+
+    this.localPlayer = this._createVehicleEntity(
+      this.network.playerId || pData.id,
+      pData.name,
+      pData.carId,
+      pData.color,
+      mySpawn,
+      true,
+      false,
+      this.profile.getUpgrades(pData.carId)
+    );
     this.entities.push(this.localPlayer);
 
+    const botPool = ['speedster', 'bruiser', 'juggernaut'];
+    const botColors = ['#ff6b35', '#a855f7', '#ffd76a', '#39ffb0'];
     for (let i = 0; i < botCount; i++) {
-      const angle = (i / Math.max(1, botCount)) * Math.PI * 2;
-      const dist = 16 + (i % 3) * 10;
-      const botCar = ['interceptor', 'brawler', 'phantom'][i % 3];
-      this.entities.push({
-        id: `bot_${i}`,
-        name: `BOT-${i + 1}`,
-        carId: botCar,
-        color: ['#ff6b35', '#a855f7', '#ffd76a', '#39ffb0'][i % 4],
-        isLocal: false,
-        isBot: true,
-        x: Math.cos(angle) * dist,
-        y: 0,
-        z: 180 + Math.sin(angle) * dist,
-        yaw: 0,
-        vx: 0,
-        vz: 0,
-        speed: 0,
-        steer: 0,
-        hp: 100,
-        maxHp: 100,
-        nitro: 1,
-        alive: true,
-        score: 0,
-        kills: 0,
-        stats: computeEffectiveStats(botCar, { speed: 1, accel: 1, armor: 1, nitro: 1, handling: 1 })
-      });
+      const sp = this.cityMap.getSpawnTransform
+        ? this.cityMap.getSpawnTransform(i + 1, total)
+        : { x: (i - botCount / 2) * 12, y: 0, z: 180, rotY: 0 };
+      const botCar = botPool[i % botPool.length];
+      this.entities.push(
+        this._createVehicleEntity(
+          `bot_${i}`,
+          `BOT-${i + 1}`,
+          botCar,
+          botColors[i % botColors.length],
+          sp,
+          false,
+          true,
+          { engine: 1, armor: 1, bumper: 1, nitro: 1, handling: 1 }
+        )
+      );
     }
 
     this.initialDist = Math.max(1, this.modes.getDistanceToTarget(this.localPlayer.x, this.localPlayer.z));
@@ -256,29 +295,42 @@ export class GameApp {
     this.ui.showLobby();
   }
 
-  _tick(dt) {
+  _fixedUpdate(dt) {
+    if (this.state !== 'playing') return;
     const clampedDt = Math.min(0.05, Math.max(0.001, dt));
-    this.particles.update?.(clampedDt);
-    this.beacons.update?.(clampedDt);
-
-    if (this.state !== 'playing') {
-      // Orbit camera smoothly behind origin while in lobby
-      const t = performance.now() * 0.0002;
-      this.engine.camera.position.set(Math.sin(t) * 60, 28, Math.cos(t) * 60);
-      this.engine.camera.lookAt(0, 4, 0);
-      return;
-    }
-
-    const inp = this.input.getState ? this.input.getState() : this.input;
+    const inp = this.input.getState();
     const p = this.localPlayer;
 
     if (p && p.alive) {
-      this.physics.step?.(p, inp, clampedDt, this.collider);
-      p.abilityCd = Math.max(0, (p.abilityCd || 0) - clampedDt);
-      if (inp.ability && p.abilityCd <= 0) {
-        p.abilityCd = p.abilityMaxCd || 8;
-        this.ui.showCombo('⚡ شوک‌ویو فعال!');
-        this.audio.playImpact?.(0.8);
+      const stepRes = this.physics.stepCar
+        ? this.physics.stepCar(p, inp, clampedDt, this.collider)
+        : null;
+      p.yaw = p.rotY ?? p.yaw ?? 0;
+
+      if (stepRes?.wallHit > 6) {
+        this.audio.playImpact?.(Math.min(1, stepRes.wallHit / 40));
+        this.particles.emitSparks?.(p.x, (p.y || 0) + 1, p.z, 6);
+      }
+
+      if (inp.ability && this.physics.activateAbility) {
+        this.physics.activateAbility(p);
+      }
+      if (p.shockwavePulse) {
+        p.shockwavePulse = false;
+        this.ui.showCombo('⚡ شوک‌ویو!');
+        this.particles.emitExplosion?.(p.x, (p.y || 0) + 1, p.z, 1.1);
+        this.audio.playImpact?.(0.95);
+        for (const other of this.entities) {
+          if (other === p || !other.alive) continue;
+          const dx = other.x - p.x;
+          const dz = other.z - p.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 0.01 && dist < 16) {
+            const push = (1 - dist / 16) * 28;
+            other.vx = (other.vx || 0) + (dx / dist) * push;
+            other.vz = (other.vz || 0) + (dz / dist) * push;
+          }
+        }
       }
     }
 
@@ -286,16 +338,34 @@ export class GameApp {
     for (const e of this.entities) {
       if (e.isBot && e.alive) {
         const botInp = this.botAI.computeInput?.(e, this.modes.target, this.entities, clampedDt) || { throttle: 0.7, steer: 0 };
-        this.physics.step?.(e, botInp, clampedDt, this.collider);
+        if (this.physics.stepCar) this.physics.stepCar(e, botInp, clampedDt, this.collider);
+        e.yaw = e.rotY ?? e.yaw ?? 0;
       }
     }
 
-    // Update vehicles visuals
-    this.vehicles.sync?.(this.entities, clampedDt);
-
-    // Camera follow
-    if (p) {
-      this.cameraRig.update?.(p, clampedDt);
+    // Pairwise car vs car collisions
+    if (this.physics.resolveCarVsCar) {
+      for (let i = 0; i < this.entities.length; i++) {
+        const a = this.entities[i];
+        if (!a.alive) continue;
+        for (let j = i + 1; j < this.entities.length; j++) {
+          const b = this.entities[j];
+          if (!b.alive) continue;
+          const col = this.physics.resolveCarVsCar(a, b);
+          if (col?.collided) {
+            const mx = (a.x + b.x) * 0.5;
+            const mz = (a.z + b.z) * 0.5;
+            this.particles.emitSparks?.(mx, 1, mz, 5);
+            if (a.isLocal || b.isLocal) {
+              this.audio.playImpact?.(0.6);
+              if (this.isOnline) {
+                const target = a.isLocal ? b : a;
+                this.network.sendHitReport(target.id, Math.abs(p?.speed || 0));
+              }
+            }
+          }
+        }
+      }
     }
 
     // Network sync
@@ -303,32 +373,68 @@ export class GameApp {
       this.netSendAcc += clampedDt;
       if (this.netSendAcc >= 0.05) {
         this.netSendAcc = 0;
-        this.network.sendState({
-          x: p.x, y: p.y, z: p.z, yaw: p.yaw, speed: p.speed, hp: p.hp, alive: p.alive
-        });
+        this.network.sendInputState(p);
       }
     }
 
     // Mode update
     const modeRes = this.modes.update(clampedDt, this.entities);
     if (modeRes.checkpointHit) {
-      this.beacons.setTarget?.(this.modes.target.x, this.modes.target.z);
+      this.beacons.setTarget?.({ x: this.modes.target.x, z: this.modes.target.z }, this.modes.target.radius || 18);
       this.ui.showCombo('✓ چک‌پوینت +100');
+      if (this.isOnline) this.network.sendReachObjective(this.modes.checkpointIndex);
     }
+    if (this.modes.zone?.active) {
+      this.beacons.setZone?.({ x: this.modes.zone.x, z: this.modes.zone.z }, this.modes.zone.radius);
+    }
+
+    if (modeRes.ended && !this.isOnline) {
+      this.state = 'results';
+      const lb = this.modes.getLeaderboard(this.entities);
+      const won = modeRes.winnerId === p?.id;
+      const myRow = lb.find((r) => r.isLocal) || { rank: 1 };
+      const rewards = this.profile.recordMatch({
+        won,
+        kills: p?.kills || 0,
+        score: p?.score || 0,
+        rank: myRow.rank,
+        dead: !p?.alive
+      });
+      this.ui.showResults(lb, rewards, won);
+    }
+  }
+
+  _renderUpdate(dt) {
+    const clampedDt = Math.min(0.05, Math.max(0.001, dt));
+    this.particles.update?.(clampedDt);
+
+    if (this.state !== 'playing') {
+      const t = performance.now() * 0.0002;
+      this.engine.camera.position.set(Math.sin(t) * 80, 36, Math.cos(t) * 80);
+      this.engine.camera.lookAt(0, 4, 0);
+      return;
+    }
+
+    const p = this.localPlayer;
+    const inp = this.input.getState();
+
+    this.beacons.update?.(clampedDt, p);
+    this.vehicles.syncCars?.(this.entities, p?.id, this.engine.camera.position, clampedDt);
+    if (p) this.cameraRig.update?.(clampedDt, p, inp);
 
     const lb = this.modes.getLeaderboard(this.entities);
     const myRow = lb.find((r) => r.isLocal) || { rank: 1 };
     const aliveCount = this.entities.filter((e) => e.alive).length;
     const dist = p ? this.modes.getDistanceToTarget(p.x, p.z) : 0;
-    const spec = VEHICLE_SPECS[p?.carId] || VEHICLE_SPECS.interceptor;
+    const spec = VEHICLE_SPECS[p?.carId] || VEHICLE_SPECS.speedster;
 
     this.ui.updateHud({
       speed: p?.speed || 0,
       nitro: p?.nitro ?? 1,
       nitroActive: !!p?.nitroActive,
       hpPct: p ? (p.hp / Math.max(1, p.maxHp)) * 100 : 0,
-      abilityName: spec?.abilityName || 'شوک‌ویو',
-      abilityReady: p ? 1 - (p.abilityCd / Math.max(0.1, p.abilityMaxCd || 8)) : 1,
+      abilityName: spec?.ability?.nameFa || 'شوک‌ویو',
+      abilityReady: p ? 1 - ((p.abilityCd || 0) / Math.max(0.1, p.abilityMaxCd || 8)) : 1,
       modeId: this.modes.modeId,
       timeLeft: this.modes.getTimeLeft(),
       aliveCount,
@@ -346,19 +452,6 @@ export class GameApp {
       this.modes.target,
       this.modes.zone
     );
-
-    if (modeRes.ended) {
-      this.state = 'results';
-      const won = modeRes.winnerId === p?.id;
-      const rewards = this.profile.recordMatch({
-        won,
-        kills: p?.kills || 0,
-        score: p?.score || 0,
-        rank: myRow.rank,
-        dead: !p?.alive
-      });
-      this.ui.showResults(lb, rewards, won);
-    }
   }
 }
 

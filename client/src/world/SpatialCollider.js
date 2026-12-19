@@ -100,6 +100,14 @@ export class SpatialCollider {
       }
     }
 
+    if (result.collided) {
+      const vn = (carState.vx || 0) * result.normalX + (carState.vz || 0) * result.normalZ;
+      if (vn < 0) {
+        carState.vx -= 1.35 * vn * result.normalX;
+        carState.vz -= 1.35 * vn * result.normalZ;
+      }
+    }
+
     return result;
   }
 

@@ -42,6 +42,7 @@ export class CityMap {
     this.roads = [];
     this.ramps = [];
     this.buildingAABBs = [];
+    this.buildings = [];
     this._materials = {};
     this._mapSeed = 42;
 
@@ -146,6 +147,12 @@ export class CityMap {
             minZ: bz - bd * 0.5,
             maxZ: bz + bd * 0.5,
             height: bh,
+          });
+          this.buildings.push({
+            x: bx,
+            z: bz,
+            halfW: bw * 0.5,
+            halfD: bd * 0.5,
           });
 
           // Rooftop emissive trim strip
@@ -403,5 +410,6 @@ export class CityMap {
     this.roads = [];
     this.ramps = [];
     this.buildingAABBs = [];
+    this.buildings = [];
   }
 }

@@ -1,12 +1,13 @@
 /**
- * Shared constants matching the authoritative server exactly.
+ * Shared constants matching the authoritative server and 3D world exactly.
  */
 
 export const CITY_CONFIG = {
-  gridSize: 12,
-  blockSize: 52,
-  roadWidth: 20,
-  worldHalfSize: 432, // (12 * (52 + 20)) / 2
+  gridCount: 10,
+  blockSize: 110,
+  roadWidth: 34,
+  worldSize: 1440,
+  worldHalfSize: 720,
   maxPlayers: 100,
   minPlayers: 2,
   tickRate: 20,
@@ -14,17 +15,13 @@ export const CITY_CONFIG = {
 };
 
 export const THEMES = {
-  desert_sunny: {
-    id: 'desert_sunny',
-    label: 'صحرای آفتابی'
-  },
   neon_night: {
     id: 'neon_night',
     label: 'شب نئونی'
   },
-  overcast_dusk: {
-    id: 'overcast_dusk',
-    label: 'غروب صنعتی'
+  iron_dust: {
+    id: 'iron_dust',
+    label: 'آهن و غبار صنعتی'
   }
 };
 
@@ -51,4 +48,4 @@ export const GAME_MODES = {
   }
 };
 
-export const VEHICLE_IDS = ['interceptor', 'brawler', 'phantom'];
+export const VEHICLE_IDS = ['speedster', 'bruiser', 'juggernaut'];

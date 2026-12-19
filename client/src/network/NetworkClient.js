@@ -92,15 +92,15 @@ export class EntityInterpolator {
       x: (a.x ?? 0) + ((b.x ?? 0) - (a.x ?? 0)) * alpha,
       y: (a.y ?? 0) + ((b.y ?? 0) - (a.y ?? 0)) * alpha,
       z: (a.z ?? 0) + ((b.z ?? 0) - (a.z ?? 0)) * alpha,
-      yaw: lerpAngle(a.yaw ?? 0, b.yaw ?? 0, alpha),
+      rotY: lerpAngle(a.rotY ?? a.yaw ?? 0, b.rotY ?? b.yaw ?? 0, alpha),
+      yaw: lerpAngle(a.rotY ?? a.yaw ?? 0, b.rotY ?? b.yaw ?? 0, alpha),
       speed: (a.speed ?? 0) + ((b.speed ?? 0) - (a.speed ?? 0)) * alpha
     };
   }
 }
 
 /**
- * WebSocket multiplayer client with auto-reconnect, Render cold-start
- * /health wake-up ping, room creation (2..100 players), and invite links.
+ * WebSocket multiplayer client matching the authoritative Render server protocol.
  */
 export class NetworkClient {
   constructor() {
@@ -115,24 +115,18 @@ export class NetworkClient {
     this.listeners = new Map();
     this.interpolator = new EntityInterpolator(100);
     this.roomCode = null;
+    this.playerId = null;
     this.isHost = false;
+    this.radarBlips = [];
   }
 
-  /**
-   * Registers an event listener.
-   * @param {string} event
-   * @param {Function} fn
-   */
+  /** @param {string} event @param {Function} fn */
   on(event, fn) {
     if (!this.listeners.has(event)) this.listeners.set(event, new Set());
     this.listeners.get(event).add(fn);
   }
 
-  /**
-   * Emits an internal event to listeners.
-   * @param {string} event
-   * @param {*} payload
-   */
+  /** @param {string} event @param {*} payload */
   emit(event, payload) {
     const set = this.listeners.get(event);
     if (!set) return;
@@ -159,10 +153,7 @@ export class NetworkClient {
     }
   }
 
-  /**
-   * Connects to the WebSocket server.
-   * @returns {Promise<boolean>}
-   */
+  /** @returns {Promise<boolean>} */
   async connect() {
     if (this.connected && this.ws && this.ws.readyState === WebSocket.OPEN) return true;
     if (this.connecting) return false;
@@ -192,14 +183,32 @@ export class NetworkClient {
           } catch {
             return;
           }
-          if (msg.type === 'snapshot' && Array.isArray(msg.players)) {
+          if (msg.type === 'room_joined') {
+            this.roomCode = msg.code || this.roomCode;
+            this.playerId = msg.playerId || this.playerId;
+            this.isHost = !!msg.isHost;
+          } else if (msg.type === 'world_snapshot' && Array.isArray(msg.entities || msg.players)) {
+            const rows = msg.entities || msg.players;
             const active = new Set();
             const now = performance.now();
-            for (const p of msg.players) {
-              active.add(p.id);
-              this.interpolator.push(p.id, p, now);
+            for (const row of rows) {
+              if (Array.isArray(row)) {
+                // [id, x, y, z, rotY, speed, hp, maxHp, flags, score, takedowns, checkpointIdx]
+                const [id, x, y, z, rotY, speed, hp, maxHp, flags, score, takedowns, checkpointIdx] = row;
+                active.add(id);
+                this.interpolator.push(id, {
+                  id, x, y, z, rotY, yaw: rotY, speed, hp, maxHp,
+                  flags, score, kills: takedowns || 0, takedowns: takedowns || 0,
+                  checkpointIdx: checkpointIdx || 0, alive: hp > 0
+                }, now);
+              } else if (row && row.id) {
+                active.add(row.id);
+                this.interpolator.push(row.id, row, now);
+              }
             }
             this.interpolator.prune(active);
+          } else if (msg.type === 'radar_snapshot' && Array.isArray(msg.blips)) {
+            this.radarBlips = msg.blips;
           }
           this.emit(msg.type || 'message', msg);
         });
@@ -248,12 +257,7 @@ export class NetworkClient {
     this.connecting = false;
   }
 
-  /**
-   * Sends a JSON message if connected.
-   * @param {string} type
-   * @param {object} [data={}]
-   * @returns {boolean}
-   */
+  /** @param {string} type @param {object} [data={}] */
   send(type, data = {}) {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
     this.ws.send(JSON.stringify({ type, ...data }));
@@ -262,47 +266,69 @@ export class NetworkClient {
 
   /**
    * Requests creation of a new room.
-   * @param {object} options
-   * @param {object} playerInfo
+   * @param {object} settings
+   * @param {object} profile
    */
-  createRoom(options, playerInfo) {
-    const maxPlayers = Math.max(CITY_CONFIG.minPlayers, Math.min(CITY_CONFIG.maxPlayers, Number(options.maxPlayers) || 12));
+  createRoom(settings, profile) {
+    const capacity = Math.max(CITY_CONFIG.minPlayers, Math.min(CITY_CONFIG.maxPlayers, Number(settings.maxPlayers || settings.capacity) || 12));
     this.send('create_room', {
-      options: {
-        maxPlayers,
-        mode: options.mode || 'point_to_point',
-        theme: options.theme || 'neon_night',
-        fillBots: options.fillBots !== false
-      },
-      player: playerInfo
+      mode: settings.mode || 'point_to_point',
+      theme: settings.theme || 'neon_night',
+      capacity,
+      fillBots: settings.fillBots !== false,
+      playerName: profile.name,
+      vehicleId: profile.carId
     });
   }
 
   /**
    * Joins an existing room by code.
    * @param {string} code
-   * @param {object} playerInfo
+   * @param {object} profile
    */
-  joinRoom(code, playerInfo) {
+  joinRoom(code, profile) {
     this.send('join_room', {
       code: String(code || '').trim().toUpperCase(),
-      player: playerInfo
+      playerName: profile.name,
+      vehicleId: profile.carId
     });
   }
 
-  /**
-   * Starts the current room match (host only).
-   */
   startMatch() {
-    this.send('start_match', { code: this.roomCode });
+    this.send('start_match');
   }
 
   /**
    * Sends local vehicle telemetry to the server.
-   * @param {object} state
+   * @param {object} car
    */
-  sendState(state) {
-    this.send('state', state);
+  sendInputState(car) {
+    const flags = (car.nitroActive ? 1 : 0) | (car.drifting ? 2 : 0) | (car.shieldActive ? 4 : 0);
+    this.send('input_state', {
+      x: car.x,
+      y: car.y,
+      z: car.z,
+      rotY: car.rotY ?? car.yaw ?? 0,
+      speed: car.speed || 0,
+      flags
+    });
+  }
+
+  /**
+   * Reports a collision hit to the server.
+   * @param {string} targetId
+   * @param {number} speed
+   */
+  sendHitReport(targetId, speed) {
+    this.send('hit_report', { targetId, speed });
+  }
+
+  /**
+   * Reports reaching the current checkpoint/destination.
+   * @param {number} [checkpointIdx=0]
+   */
+  sendReachObjective(checkpointIdx = 0) {
+    this.send('reach_objective', { checkpointIdx });
   }
 
   /**

@@ -239,4 +239,14 @@ export class AudioFX {
       this._masterGain.gain.setTargetAtTime(this._muted ? 0 : 0.45, this._ctx.currentTime, 0.02);
     }
   }
+
+  /**
+   * Toggle mute state, unlocking AudioContext if needed.
+   * @returns {boolean} new muted state
+   */
+  toggleMute() {
+    this.unlock();
+    this.setMuted(!this._muted);
+    return this._muted;
+  }
 }

@@ -9,7 +9,7 @@
   <script type="importmap">
   {
     "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+      "three": "./vendor/three.module.min.js"
     }
   }
   </script>
@@ -96,7 +96,7 @@
         <span id="hudAbilityName">شوک‌ویو</span>
         <div class="ability-cd"><div id="hudAbilityFill"></div></div>
       </div>
-      <div class="boost-title">NITRO <kbd>SHIFT</kbd></div>
+      <div class="boost-title">NITRO <kbd>SPACE</kbd> · DRIFT <kbd>SHIFT</kbd></div>
       <div class="meter-bar nitro-bar"><div id="hudNitroFill"></div></div>
     </div>
 
@@ -118,6 +118,18 @@
   <!-- Overlays Root (Lobby, Garage, Create Room, Waiting Room, Pause, Results) -->
   <div id="overlay" class="show"></div>
 
+  <script>
+    (function () {
+      function showBootError(msg) {
+        var el = document.querySelector('#boot p');
+        if (el) el.textContent = 'خطا در راه‌اندازی: ' + msg;
+      }
+      window.addEventListener('error', function (e) { showBootError(e.message || 'Unknown error'); });
+      window.addEventListener('unhandledrejection', function (e) {
+        showBootError((e.reason && e.reason.message) || String(e.reason || 'Promise rejected'));
+      });
+    })();
+  </script>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

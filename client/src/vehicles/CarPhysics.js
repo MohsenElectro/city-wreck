@@ -114,6 +114,8 @@ export class CarPhysics {
       const fz = Math.cos(carState.rotY);
       carState.vx += fx * 18;
       carState.vz += fz * 18;
+    } else if (stats.abilityType === 'shockwave_shield') {
+      carState.shockwavePulse = true;
     }
 
     return { activated: true, type: stats.abilityType };
@@ -258,7 +260,7 @@ export class CarPhysics {
         groundY = gh;
       } else if (gh && typeof gh.y === 'number') {
         groundY = gh.y;
-        rampPitch = gh.pitch || 0;
+        rampPitch = gh.slopePitch ?? gh.pitch ?? 0;
       }
     } else if (spatialCollider && typeof spatialCollider.getRampInfo === 'function') {
       const ramp = spatialCollider.getRampInfo(car.x, car.z);
@@ -289,16 +291,24 @@ export class CarPhysics {
     }
 
     // Spatial world collision (buildings & arena boundaries)
-    if (spatialCollider && typeof spatialCollider.resolveCarCollision === 'function') {
-      const col = spatialCollider.resolveCarCollision(car);
-      if (col && col.hit) {
-        if (col.impactSpeed > 18) {
-          const wallDmg = (col.impactSpeed - 18) * 0.45;
-          const shieldMult = car.abilityActive && car.abilityType === 'shockwave_shield' ? 0.25 : 1.0;
-          car.hp = Math.max(0, car.hp - wallDmg * shieldMult);
-          car.hitFlash = Math.min(1, car.hitFlash + 0.5);
-          if (car.hp <= 0) car.alive = false;
+    let col = null;
+    if (spatialCollider) {
+      if (typeof spatialCollider.resolveCarWorldCollision === 'function') {
+        col = spatialCollider.resolveCarWorldCollision(car, car.stats?.radius ?? 2.2);
+      } else if (typeof spatialCollider.resolveCarCollision === 'function') {
+        const legacy = spatialCollider.resolveCarCollision(car);
+        if (legacy) {
+          col = { ...legacy, collided: Boolean(legacy.hit || legacy.collided) };
         }
+      }
+    }
+    if (col && (col.collided || col.hit)) {
+      if (col.impactSpeed > 18) {
+        const wallDmg = (col.impactSpeed - 18) * 0.45;
+        const shieldMult = car.abilityActive && car.abilityType === 'shockwave_shield' ? 0.25 : 1.0;
+        car.hp = Math.max(0, car.hp - wallDmg * shieldMult);
+        car.hitFlash = Math.min(1, car.hitFlash + 0.5);
+        if (car.hp <= 0) car.alive = false;
       }
     }
 
@@ -314,6 +324,10 @@ export class CarPhysics {
       : Math.max(-0.35, Math.min(0.35, -car.vy * 0.02));
     car.roll += (targetRoll - car.roll) * Math.min(1, 10 * clampedDt);
     car.pitch += (targetPitch - car.pitch) * Math.min(1, 8 * clampedDt);
+
+    return {
+      wallHit: col?.collided && col.impactSpeed > 6 ? col.impactSpeed : 0,
+    };
   }
 
   /**

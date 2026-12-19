@@ -20,11 +20,27 @@ export class CameraRig {
     this._baseFov = 64;
     this._currentFov = 64;
 
+    this._modeIndex = 0;
+    this._modes = [
+      { name: 'normal', dist: 11.5, height: 5.2, lookAhead: 5.5, fovOffset: 0 },
+      { name: 'close', dist: 8.2, height: 3.9, lookAhead: 6.5, fovOffset: 6 },
+      { name: 'wide', dist: 16.0, height: 7.4, lookAhead: 4.5, fovOffset: -2 },
+    ];
+
     this._wreckActive = false;
     this._wreckTimer = 0;
     this._wreckDuration = 0;
     this._wreckPos = new THREE.Vector3();
     this._wreckAngle = 0;
+  }
+
+  /**
+   * Cycle through chase camera presets (normal / close / wide).
+   * @returns {'normal' | 'close' | 'wide'}
+   */
+  cycleMode() {
+    this._modeIndex = (this._modeIndex + 1) % this._modes.length;
+    return this._modes[this._modeIndex].name;
   }
 
   /**
@@ -101,8 +117,9 @@ export class CameraRig {
     const forwardX = Math.sin(rotY);
     const forwardZ = Math.cos(rotY);
 
-    const chaseDist = 11.5 + speedRatio * 3.8 + nitroBoost * 2.2;
-    const chaseHeight = 5.2 + speedRatio * 0.9;
+    const preset = this._modes[this._modeIndex] || this._modes[0];
+    const chaseDist = preset.dist + speedRatio * 3.8 + nitroBoost * 2.2;
+    const chaseHeight = preset.height + speedRatio * 0.9;
 
     this._desiredPos.set(
       targetState.x - forwardX * chaseDist,
@@ -111,9 +128,9 @@ export class CameraRig {
     );
 
     this._desiredLookAt.set(
-      targetState.x + forwardX * (5.5 + speedRatio * 3),
+      targetState.x + forwardX * (preset.lookAhead + speedRatio * 3),
       (targetState.y || 0) + 1.8,
-      targetState.z + forwardZ * (5.5 + speedRatio * 3)
+      targetState.z + forwardZ * (preset.lookAhead + speedRatio * 3)
     );
 
     const posLerp = 1 - Math.exp(-9.5 * safeDt);
@@ -121,7 +138,7 @@ export class CameraRig {
     this._currentPos.lerp(this._desiredPos, posLerp);
     this._currentLookAt.lerp(this._desiredLookAt, lookLerp);
 
-    const targetFov = this._baseFov + speedRatio * 18 + nitroBoost * 10;
+    const targetFov = this._baseFov + preset.fovOffset + speedRatio * 18 + nitroBoost * 10;
     this._currentFov += (targetFov - this._currentFov) * (1 - Math.exp(-6 * safeDt));
 
     this._applyCamera();
