@@ -36,6 +36,7 @@ export class GameApp {
 
     this.physics = new CarPhysics();
     this.vehicles = new VehicleRenderer(this.engine.scene, this.themeManager);
+    this.vehicles.terrain = this.collider;
     this.botAI = new BotController(this.cityMap);
     this.particles = new ParticlePool(this.engine.scene);
 

@@ -68,6 +68,7 @@ export class CarPhysics {
       nitroActive: false,
       drifting: false,
       grounded: true,
+      brakeDive: 0,
       pitch: 0,
       roll: 0,
       wheelSpin: 0,
@@ -333,8 +334,11 @@ export class CarPhysics {
     car.wheelSpin += (forwardVel / 0.45) * clampedDt;
 
     const targetRoll = Math.max(-0.22, Math.min(0.22, -lateralVel * 0.014 - car.steerAngle * 0.05));
+    const braking = car.grounded && throttle < 0 && forwardVel > 0;
+    car.brakeDive += ((braking ? Math.min(1, forwardVel / 9) : 0) - car.brakeDive)
+      * (1 - Math.exp(-12 * clampedDt));
     const targetPitch = car.grounded
-      ? rampPitch + (throttle > 0.1 ? -0.04 : throttle < -0.1 ? 0.05 : 0)
+      ? rampPitch + (throttle > 0.1 ? -0.04 : car.brakeDive * 0.11)
       : Math.max(-0.35, Math.min(0.35, -car.vy * 0.02));
     car.roll += (targetRoll - car.roll) * Math.min(1, 10 * clampedDt);
     car.pitch += (targetPitch - car.pitch) * Math.min(1, 8 * clampedDt);

@@ -246,6 +246,8 @@ export class VehicleRenderer {
     for (const [x, wy, z] of positions) {
       const w = new THREE.Mesh(this.wheelGeo, this.wheelMat);
       w.position.set(x, wy, z);
+      w.rotation.order = 'YXZ';
+      w.userData = { rest: wy, travel: 0, velocity: 0 };
       w.scale.setScalar(scale);
       group.add(w);
       wheels.push(w);
@@ -314,12 +316,26 @@ export class VehicleRenderer {
 
       if (highDetail) {
         const wheels = ud.wheels;
+        const step = Math.min(dt, 1 / 30);
+        const sin = Math.sin(car.rotY), cos = Math.cos(car.rotY);
+        let compression = 0;
         for (let i = 0; i < wheels.length; i++) {
+          const wheel = wheels[i], spring = wheel.userData;
+          const { x, z } = wheel.position;
+          const ground = car.id === localPlayerId && car.grounded
+            ? this.terrain?.getGroundHeight(car.x + x*cos + z*sin, car.z + z*cos - x*sin).y ?? car.y
+            : car.y;
+          const target = car.grounded === false ? -0.15 : Math.max(-0.18, Math.min(0.22, ground - car.y));
+          spring.velocity += (360 * (target - spring.travel) - 26 * spring.velocity) * step;
+          spring.travel += spring.velocity * step;
+          wheel.position.y = spring.rest + spring.travel;
+          compression += spring.travel;
           wheels[i].rotation.x = car.wheelSpin || 0;
           if (i < 2) {
-            wheels[i].rotation.y = -(car.steerAngle || 0) * 0.45;
+            wheels[i].rotation.y = (car.steerAngle || 0) * 0.45;
           }
         }
+        body.position.y = compression / wheels.length * 0.5 - (car.brakeDive || 0) * 0.035;
       }
 
       // Hit flash tint
