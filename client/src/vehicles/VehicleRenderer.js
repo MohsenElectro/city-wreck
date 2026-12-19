@@ -27,8 +27,8 @@ export class VehicleRenderer {
     this.wheelMat = new THREE.MeshStandardMaterial({ color: 0x16181d, roughness: 0.9, metalness: 0.1 });
     this.glassMat = new THREE.MeshStandardMaterial({ color: 0x0f1a26, roughness: 0.15, metalness: 0.85 });
     this.metalMat = new THREE.MeshStandardMaterial({ color: 0x454b54, roughness: 0.4, metalness: 0.78 });
-    this.taillightMat = new THREE.MeshBasicMaterial({ color: 0xff2233 });
-    this.headlightMat = new THREE.MeshBasicMaterial({ color: 0xfff5cc });
+    this.taillightMat = new THREE.MeshBasicMaterial({ color: 0xff3b52 });
+    this.headlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     this.flameMat = new THREE.MeshBasicMaterial({
       color: 0x00e5ff,
       transparent: true,
@@ -268,8 +268,9 @@ export class VehicleRenderer {
       const body = ud.bodyGroup;
 
       // Visual damage tilt & wreck state
+      const idStr = String(car.id);
       const hpRatio = Math.max(0, Math.min(1, car.hp / Math.max(1, car.maxHp)));
-      const damageTilt = (1 - hpRatio) * 0.08 * Math.sin(car.id.length * 3.1);
+      const damageTilt = (1 - hpRatio) * 0.08 * Math.sin(idStr.length * 3.1);
       body.rotation.x = car.pitch || 0;
       body.rotation.z = (car.roll || 0) + damageTilt;
 

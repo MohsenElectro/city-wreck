@@ -24,6 +24,95 @@ function createRng(seed) {
 }
 
 /**
+ * Generate a procedural skyscraper window-grid CanvasTexture.
+ * @param {number} accentHex
+ * @param {number} secondaryHex
+ * @returns {THREE.CanvasTexture | null}
+ */
+function createBuildingWindowTexture(accentHex = 0x00e5ff, secondaryHex = 0xff2bd6) {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#181a30';
+  ctx.fillRect(0, 0, c.width, c.height);
+
+  const a = '#' + accentHex.toString(16).padStart(6, '0');
+  const b = '#' + secondaryHex.toString(16).padStart(6, '0');
+  const cols = 8;
+  const rows = 20;
+  const cw = c.width / cols;
+  const rh = c.height / rows;
+  for (let r = 0; r < rows; r++) {
+    for (let col = 0; col < cols; col++) {
+      const seed = Math.sin(r * 19.7 + col * 73.1) * 43758.5453;
+      const frac = seed - Math.floor(seed);
+      if (frac > 0.38) {
+        ctx.fillStyle = frac > 0.86 ? b : frac > 0.62 ? a : '#ffe9b8';
+        ctx.globalAlpha = 0.55 + (frac * 0.45);
+        ctx.fillRect(col * cw + 3, r * rh + 3, cw - 6, rh - 5);
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Generate a procedural asphalt road grid CanvasTexture with lane markings and glowing kerbs.
+ * @param {number} accentHex
+ * @param {number} secondaryHex
+ * @returns {THREE.CanvasTexture | null}
+ */
+function createRoadGridTexture(accentHex = 0x00e5ff, secondaryHex = 0xff2bd6) {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#201c3a';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Subtle asphalt grain
+  ctx.fillStyle = 'rgba(255,255,255,0.03)';
+  for (let i = 0; i < 64; i++) {
+    ctx.fillRect((i * 47) % 256, (i * 83) % 256, 3, 3);
+  }
+
+  const a = '#' + accentHex.toString(16).padStart(6, '0');
+  const b = '#' + secondaryHex.toString(16).padStart(6, '0');
+
+  // Glowing kerbs
+  ctx.fillStyle = a;
+  ctx.fillRect(0, 0, 256, 4);
+  ctx.fillRect(0, 252, 256, 4);
+  ctx.fillStyle = b;
+  ctx.fillRect(0, 0, 4, 256);
+  ctx.fillRect(252, 0, 4, 256);
+
+  // Dashed lane lines
+  ctx.fillStyle = 'rgba(255,255,255,0.32)';
+  for (let y = 12; y < 256; y += 32) {
+    ctx.fillRect(126, y, 4, 16);
+  }
+  for (let x = 12; x < 256; x += 32) {
+    ctx.fillRect(x, 126, 16, 4);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(CITY_CONFIG.gridCount, CITY_CONFIG.gridCount);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
  * Deterministic seeded 1440m x 1440m city built with InstancedMesh for low draw calls.
  */
 export class CityMap {
@@ -75,9 +164,11 @@ export class CityMap {
       rampColor: 0x232946,
     };
 
-    // Road grid plane (1 draw call)
+    // Road grid plane (1 draw call) with procedural lane/kerb texture
+    const roadTex = createRoadGridTexture(palette.accentPrimary, palette.accentSecondary);
     const roadMat = new THREE.MeshStandardMaterial({
       color: palette.road,
+      map: roadTex || null,
       roughness: palette.roadRoughness,
       metalness: palette.roadMetalness,
     });
@@ -186,10 +277,15 @@ export class CityMap {
     padInst.instanceMatrix.needsUpdate = true;
     this.group.add(padInst);
 
-    // Instanced Buildings (1 draw call)
+    // Instanced Buildings (1 draw call) with procedural lit window texture
+    const winTex = createBuildingWindowTexture(palette.accentPrimary, palette.accentSecondary);
     const buildingMat = new THREE.MeshStandardMaterial({
       color: palette.buildingBase,
-      roughness: 0.6,
+      map: winTex || null,
+      emissive: 0xffffff,
+      emissiveMap: winTex || null,
+      emissiveIntensity: 0.45,
+      roughness: 0.55,
       metalness: 0.35,
     });
     this._materials.building = buildingMat;

@@ -201,15 +201,17 @@ export class GameApp {
   }
 
   _createVehicleEntity(id, name, carId, color, spawn, isLocal, isBot, upgrades) {
-    const stats = computeEffectiveStats(carId, upgrades);
+    const idStr = String(id);
     const car = this.physics.createCarState
-      ? this.physics.createCarState({ id, name, vehicleId: carId, carId, color, spawn, stats, isLocal, isBot })
+      ? this.physics.createCarState(idStr, carId, upgrades, spawn, { name, color, isBot })
       : {
-          id, name, carId, vehicleId: carId, color, isLocal, isBot,
+          id: idStr, name, carId, vehicleId: carId, color, isLocal, isBot,
           x: spawn.x, y: spawn.y || 0, z: spawn.z, rotY: spawn.rotY || 0, yaw: spawn.rotY || 0,
-          vx: 0, vz: 0, speed: 0, hp: stats.maxHp || 100, maxHp: stats.maxHp || 100,
-          nitro: 1, nitroActive: false, alive: true, score: 0, kills: 0, stats
+          vx: 0, vz: 0, speed: 0, hp: 100, maxHp: 100,
+          nitro: 100, maxNitro: 100, nitroActive: false, alive: true, score: 0, kills: 0,
+          stats: computeEffectiveStats(carId, upgrades)
         };
+    car.id = idStr;
     car.carId = carId;
     car.vehicleId = carId;
     car.name = name;
@@ -274,9 +276,15 @@ export class GameApp {
     }
 
     this.initialDist = Math.max(1, this.modes.getDistanceToTarget(this.localPlayer.x, this.localPlayer.z));
+    this.audio.unlock?.();
     this.ui.hideOverlay();
     this.ui.setHudVisible(true);
     this.state = 'playing';
+
+    const curInp = this.input.getState();
+    if (curInp?.isTouch) {
+      this.ui.showCombo('لمس چپ/راست: فرمان • دو انگشت: نیترو');
+    }
   }
 
   setPaused(paused) {
@@ -302,15 +310,33 @@ export class GameApp {
     const p = this.localPlayer;
 
     if (p && p.alive) {
+      if (inp.isTouch) {
+        inp.throttle = 1;
+        inp.forward = 1;
+      }
       const stepRes = this.physics.stepCar
         ? this.physics.stepCar(p, inp, clampedDt, this.collider)
         : null;
       p.yaw = p.rotY ?? p.yaw ?? 0;
 
-      if (stepRes?.wallHit > 6) {
-        this.audio.playImpact?.(Math.min(1, stepRes.wallHit / 40));
-        this.particles.emitSparks?.(p.x, (p.y || 0) + 1, p.z, 6);
+      if (stepRes?.wallHit > 0) {
+        if (stepRes.wallHit > 6) {
+          this.audio.playImpact?.(Math.min(1, stepRes.wallHit / 40));
+          this.particles.spawnImpactSparks?.(p.x, (p.y || 0) + 1, p.z, 8);
+        }
+        if (Math.abs(p.speed || 0) < 3) {
+          p.vx = -(Math.sin(p.rotY || 0) * 6);
+          p.vz = -(Math.cos(p.rotY || 0) * 6);
+          p.rotY = (p.rotY || 0) + (inp.steer >= 0 ? 0.14 : -0.14);
+        }
       }
+
+      if (p.nitroActive) this.particles.spawnNitroFlame?.(p);
+      if (p.drifting && Math.abs(p.speed || 0) > 8) this.particles.spawnDriftSmoke?.(p);
+      if (p.hp < (p.maxHp || 100) * 0.4) this.particles.spawnEngineSmoke?.(p);
+
+      const maxSpd = Math.max(1, p.stats?.maxSpeed || 55);
+      this.audio.updateEngine?.(Math.min(1, Math.abs(p.speed || 0) / maxSpd), !!p.nitroActive, !!p.drifting);
 
       if (inp.ability && this.physics.activateAbility) {
         this.physics.activateAbility(p);
@@ -318,7 +344,7 @@ export class GameApp {
       if (p.shockwavePulse) {
         p.shockwavePulse = false;
         this.ui.showCombo('⚡ شوک‌ویو!');
-        this.particles.emitExplosion?.(p.x, (p.y || 0) + 1, p.z, 1.1);
+        this.particles.spawnWreckExplosion?.(p.x, (p.y || 0) + 1, p.z);
         this.audio.playImpact?.(0.95);
         for (const other of this.entities) {
           if (other === p || !other.alive) continue;
@@ -352,16 +378,26 @@ export class GameApp {
           const b = this.entities[j];
           if (!b.alive) continue;
           const col = this.physics.resolveCarVsCar(a, b);
-          if (col?.collided) {
+          if (col?.hit) {
             const mx = (a.x + b.x) * 0.5;
             const mz = (a.z + b.z) * 0.5;
-            this.particles.emitSparks?.(mx, 1, mz, 5);
+            this.particles.spawnImpactSparks?.(mx, 1, mz, 8);
             if (a.isLocal || b.isLocal) {
-              this.audio.playImpact?.(0.6);
+              this.audio.playImpact?.(0.7);
+              this.ui.flashDamage(0.55);
               if (this.isOnline) {
                 const target = a.isLocal ? b : a;
                 this.network.sendHitReport(target.id, Math.abs(p?.speed || 0));
               }
+            }
+            if (!a.alive || !b.alive) {
+              const victim = !a.alive ? a : b;
+              const killer = !a.alive ? b : a;
+              this.particles.spawnWreckExplosion?.(victim.x, (victim.y || 0) + 1, victim.z);
+              this.ui.flashExplosion();
+              this.ui.pushKillFeed(`${killer.name} 💥 ${victim.name}`);
+              document.body.classList.add('wreck-cam');
+              setTimeout(() => document.body.classList.remove('wreck-cam'), 1100);
             }
           }
         }
@@ -430,11 +466,11 @@ export class GameApp {
 
     this.ui.updateHud({
       speed: p?.speed || 0,
-      nitro: p?.nitro ?? 1,
+      nitro: p ? (p.nitro / Math.max(1, p.maxNitro || 100)) : 1,
       nitroActive: !!p?.nitroActive,
       hpPct: p ? (p.hp / Math.max(1, p.maxHp)) * 100 : 0,
       abilityName: spec?.ability?.nameFa || 'شوک‌ویو',
-      abilityReady: p ? 1 - ((p.abilityCd || 0) / Math.max(0.1, p.abilityMaxCd || 8)) : 1,
+      abilityReady: p ? 1 - ((p.abilityCooldown || 0) / Math.max(0.1, p.stats?.abilityCooldown || 10)) : 1,
       modeId: this.modes.modeId,
       timeLeft: this.modes.getTimeLeft(),
       aliveCount,

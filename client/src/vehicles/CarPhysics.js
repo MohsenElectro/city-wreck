@@ -33,7 +33,7 @@ export class CarPhysics {
     const stats = computeEffectiveStats(safeCarId, upgrades);
 
     return {
-      id,
+      id: String(id),
       carId: safeCarId,
       name: profileMeta.name || spec.nameEn,
       color: profileMeta.color ?? spec.defaultColor,

@@ -63,11 +63,13 @@ export class BeaconSystem {
     this._zoneMesh.visible = false;
     this.scene.add(this._zoneMesh);
 
-    // 3D directional arrow above player
-    const arrowGeo = new THREE.ConeGeometry(0.75, 2.2, 4);
+    // Sleek low-profile directional chevron arrow orbiting at bumper level
+    const arrowGeo = new THREE.ConeGeometry(0.42, 1.2, 3);
     arrowGeo.rotateX(Math.PI / 2);
     this._arrowMat = new THREE.MeshBasicMaterial({
       color: palette.accentSecondary,
+      transparent: true,
+      opacity: 0.9,
     });
     this._arrowMesh = new THREE.Mesh(arrowGeo, this._arrowMat);
     this._arrowMesh.visible = false;
@@ -136,9 +138,18 @@ export class BeaconSystem {
 
     if (this._targetPos && playerPos) {
       this._arrowMesh.visible = true;
-      const bob = Math.sin(this._time * 5) * 0.25;
-      this._arrowMesh.position.set(playerPos.x, (playerPos.y || 0) + 5.2 + bob, playerPos.z);
-      const angle = Math.atan2(this._targetPos.x - playerPos.x, this._targetPos.z - playerPos.z);
+      const dx = this._targetPos.x - playerPos.x;
+      const dz = this._targetPos.z - playerPos.z;
+      const dist = Math.hypot(dx, dz) || 1;
+      const nx = dx / dist;
+      const nz = dz / dist;
+      const orbitDist = 4.2;
+      this._arrowMesh.position.set(
+        playerPos.x + nx * orbitDist,
+        (playerPos.y || 0) + 0.4,
+        playerPos.z + nz * orbitDist
+      );
+      const angle = Math.atan2(dx, dz);
       this._arrowMesh.rotation.set(0, angle, 0);
     } else {
       this._arrowMesh.visible = false;

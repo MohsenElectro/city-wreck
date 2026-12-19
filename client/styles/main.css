@@ -469,6 +469,8 @@ body.wreck-cam #letterboxBot { height: 7.5vh; }
   font-size: 11px;
   font-style: normal;
   direction: rtl;
+  pointer-events: auto;
+  cursor: pointer;
 }
 .ability-key {
   width: 22px;
@@ -643,38 +645,50 @@ body.wreck-cam #letterboxBot { height: 7.5vh; }
 .section-title { font-size: 13px; font-weight: 800; color: var(--muted); margin: 12px 0 6px; }
 .status-line { font-size: 12px; color: var(--accent-2); margin-top: 6px; }
 
-/* ---------- Mobile Touch Controls ---------- */
-.touch-controls {
-  display: none;
-  position: absolute;
-  inset: auto var(--pad) var(--pad) var(--pad);
-  justify-content: space-between;
-  align-items: flex-end;
-  pointer-events: none;
-  z-index: 9;
+/* ---------- Mobile & Responsive HUD ---------- */
+@media (pointer: coarse), (max-width: 820px) {
+  .boost-title kbd,
+  .ability-key {
+    display: none;
+  }
 }
-.touch-group { display: flex; gap: 10px; pointer-events: auto; }
-.touch-controls button {
-  width: 56px;
-  height: 56px;
-  border-radius: 16px;
-  background: rgba(16, 12, 36, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  font-size: 20px;
-  font-weight: 900;
-}
-.touch-controls button:active { background: var(--accent); }
-.t-gas { border-color: var(--ok) !important; }
-.t-nitro { border-color: var(--accent-2) !important; }
-.t-ability { border-color: var(--gold) !important; }
 
-@media (hover: none) and (pointer: coarse) {
-  .touch-controls { display: flex; }
-  .hud-speed, .hud-boost, #minimap { bottom: calc(var(--pad) + 74px); }
+@media (max-width: 640px) {
+  .hud-trip {
+    position: fixed;
+    top: 56px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: calc(100vw - 24px);
+    min-width: 0;
+    padding: 6px 10px;
+  }
+  #minimap {
+    width: 98px;
+    right: 12px;
+    bottom: 96px;
+  }
+  .hud-boost {
+    right: 12px;
+    bottom: 12px;
+    width: 46vw;
+    max-width: 190px;
+  }
+  .hud-speed {
+    left: 12px;
+    bottom: 12px;
+    width: 42vw;
+    max-width: 170px;
+  }
+  .hud-hp-wrap {
+    left: 12px;
+    bottom: 96px;
+    width: 42vw;
+    max-width: 170px;
+  }
 }
 
 @media (max-width: 720px) {
   .grid-4, .grid-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid-3 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
-  .hud-trip { min-width: auto; padding: 6px 10px; }
 }
