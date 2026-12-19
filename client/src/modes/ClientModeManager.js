@@ -42,25 +42,32 @@ export class ClientModeManager {
     this.checkpointIndex = 0;
 
     const half = CITY_CONFIG.worldHalfSize - 60;
+    const cell = CITY_CONFIG.blockSize + CITY_CONFIG.roadWidth; // 144m
+    const roadAt = (idx) => -CITY_CONFIG.worldHalfSize + idx * cell;
     if (opts.target) {
-      this.target = { x: opts.target.x, z: opts.target.z, radius: 18 };
+      this.target = { x: opts.target.x, z: opts.target.z, radius: 24 };
     } else {
-      this.target = {
-        x: (Math.random() * 2 - 1) * half * 0.7,
-        z: -half * 0.75,
-        radius: 18
-      };
+      const candidates = [
+        { x: roadAt(5), z: roadAt(8) },
+        { x: roadAt(8), z: roadAt(7) },
+        { x: roadAt(2), z: roadAt(8) },
+        { x: roadAt(7), z: roadAt(8) },
+      ];
+      const pick = candidates[Math.floor(Math.random() * candidates.length)];
+      this.target = { x: pick.x, z: pick.z, radius: 24 };
     }
 
     this.checkpoints = [];
     if (this.modeId === 'checkpoint_chaos') {
-      for (let i = 0; i < 12; i++) {
-        this.checkpoints.push({
-          x: Math.sin(i * 1.1) * half * 0.7,
-          z: Math.cos(i * 0.9) * half * 0.7
-        });
-      }
-      this.target = { ...this.checkpoints[0], radius: 18 };
+      this.checkpoints = [
+        { x: roadAt(5), z: roadAt(4) },
+        { x: roadAt(7), z: roadAt(4) },
+        { x: roadAt(7), z: roadAt(7) },
+        { x: roadAt(3), z: roadAt(7) },
+        { x: roadAt(3), z: roadAt(4) },
+        { x: roadAt(5), z: roadAt(6) },
+      ];
+      this.target = { ...this.checkpoints[0], radius: 24 };
     }
 
     this.zone = {

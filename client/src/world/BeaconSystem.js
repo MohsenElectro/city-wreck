@@ -21,17 +21,30 @@ export class BeaconSystem {
     this._beaconGroup = new THREE.Group();
     this._beaconGroup.visible = false;
 
-    const beamGeo = new THREE.CylinderGeometry(1.2, 4.5, 160, 12, 1, true);
+    const beamGeo = new THREE.CylinderGeometry(3.2, 10, 320, 14, 1, true);
     this._beamMat = new THREE.MeshBasicMaterial({
-      color: palette.accentPrimary,
+      color: 0xffd76a,
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.48,
       side: THREE.DoubleSide,
       depthWrite: false,
+      fog: false,
     });
     const beamMesh = new THREE.Mesh(beamGeo, this._beamMat);
-    beamMesh.position.y = 80;
+    beamMesh.position.y = 160;
     this._beaconGroup.add(beamMesh);
+
+    const haloGeo = new THREE.TorusGeometry(12, 1.4, 8, 28);
+    haloGeo.rotateX(Math.PI / 2);
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: 0xffd76a,
+      transparent: true,
+      opacity: 0.85,
+      fog: false,
+    });
+    this._haloMesh = new THREE.Mesh(haloGeo, haloMat);
+    this._haloMesh.position.y = 26;
+    this._beaconGroup.add(this._haloMesh);
 
     const ringGeo = new THREE.RingGeometry(0.82, 1, 32);
     ringGeo.rotateX(-Math.PI / 2);
@@ -128,8 +141,12 @@ export class BeaconSystem {
     this._time += dt;
 
     if (this._beaconGroup.visible) {
-      this._beamMat.opacity = 0.18 + Math.sin(this._time * 3.5) * 0.08;
-      this._ringMat.opacity = 0.6 + Math.sin(this._time * 4.5) * 0.22;
+      this._beamMat.opacity = 0.36 + Math.sin(this._time * 3.5) * 0.14;
+      this._ringMat.opacity = 0.72 + Math.sin(this._time * 4.5) * 0.22;
+      if (this._haloMesh) {
+        this._haloMesh.position.y = 26 + Math.sin(this._time * 2.5) * 4;
+        this._haloMesh.rotation.z += dt * 1.4;
+      }
     }
 
     if (this._zoneMesh.visible) {

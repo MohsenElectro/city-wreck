@@ -228,6 +228,7 @@ export class GameApp {
     car.score = car.score || 0;
     car.kills = car.kills || 0;
     car.yaw = car.rotY ?? car.yaw ?? 0;
+    car.spawnShield = 3.0;
     return car;
   }
 
@@ -405,8 +406,6 @@ export class GameApp {
               this.particles.spawnWreckExplosion?.(victim.x, (victim.y || 0) + 1, victim.z);
               this.ui.flashExplosion();
               this.ui.pushKillFeed(`${killer.name} 💥 ${victim.name}`);
-              document.body.classList.add('wreck-cam');
-              setTimeout(() => document.body.classList.remove('wreck-cam'), 1100);
             }
           }
         }

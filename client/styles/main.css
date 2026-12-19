@@ -112,7 +112,7 @@ button {
 #letterboxTop { top: 0; }
 #letterboxBot { bottom: 0; }
 body.wreck-cam #letterboxTop,
-body.wreck-cam #letterboxBot { height: 7.5vh; }
+body.wreck-cam #letterboxBot { height: 0vh; display: none; }
 
 /* ---------- Projected Markers & Popups ---------- */
 #markers, #popups {
