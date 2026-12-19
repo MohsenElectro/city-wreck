@@ -25,7 +25,7 @@ export class VehicleRenderer {
     this.flameGeo.rotateX(-Math.PI / 2);
 
     this.wheelMat = new THREE.MeshStandardMaterial({ color: 0x16181d, roughness: 0.9, metalness: 0.1 });
-    this.glassMat = new THREE.MeshStandardMaterial({ color: 0x0f1a26, roughness: 0.15, metalness: 0.85 });
+    this.glassMat = new THREE.MeshStandardMaterial({ color: 0x315576, emissive: 0x102337, roughness: 0.18, metalness: 0.32 });
     this.metalMat = new THREE.MeshStandardMaterial({ color: 0x454b54, roughness: 0.4, metalness: 0.78 });
     this.taillightMat = new THREE.MeshBasicMaterial({ color: 0xff3b52 });
     this.headlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -53,7 +53,7 @@ export class VehicleRenderer {
     const bodyMat = new THREE.MeshStandardMaterial({
       color: bodyColor,
       roughness: 0.35,
-      metalness: 0.55,
+      metalness: 0.28,
     });
     const accentMat = new THREE.MeshStandardMaterial({
       color: spec.accentColor,
@@ -61,6 +61,15 @@ export class VehicleRenderer {
       metalness: 0.65,
     });
 
+    const taperedBox = (width, height, length, roofScale) => {
+      const geo = new THREE.BoxGeometry(width, height, length);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        if (pos.getY(i) > 0) pos.setXYZ(i, pos.getX(i) * 0.86, pos.getY(i), pos.getZ(i) * roofScale);
+      }
+      geo.computeVertexNormals();
+      return geo;
+    };
     const wheels = [];
     let bodyGroup = new THREE.Group();
     group.add(bodyGroup);
@@ -74,7 +83,7 @@ export class VehicleRenderer {
       bodyGroup.add(chassis);
 
       // Sloped aero cabin
-      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.42, 1.9), this.glassMat);
+      const cabin = new THREE.Mesh(taperedBox(1.8, 0.55, 2.45, 0.54), this.glassMat);
       cabin.position.set(0, 0.98, -0.2);
       cabin.castShadow = true;
       bodyGroup.add(cabin);
@@ -142,12 +151,12 @@ export class VehicleRenderer {
       chassis.receiveShadow = true;
       bodyGroup.add(chassis);
 
-      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.52, 2.05), bodyMat);
-      cabin.position.set(0, 1.22, -0.25);
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.61, 0.09, 1.34), bodyMat);
+      cabin.position.set(0, 1.51, -0.22);
       cabin.castShadow = true;
       bodyGroup.add(cabin);
 
-      const glass = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.38, 1.9), this.glassMat);
+      const glass = new THREE.Mesh(taperedBox(1.93, 0.54, 2.24, 0.62), this.glassMat);
       glass.position.set(0, 1.23, -0.22);
       bodyGroup.add(glass);
 
@@ -181,7 +190,11 @@ export class VehicleRenderer {
     tlL.position.set(-lightX, 0.74, zBack);
     const tlR = tlL.clone();
     tlR.position.x = lightX;
-    bodyGroup.add(hlL, hlR, tlL, tlR);
+    const diffuser = new THREE.Mesh(new THREE.BoxGeometry(spec.dimensions.width * 0.88, 0.23, 0.18), this.metalMat);
+    diffuser.position.set(0, 0.47, zBack);
+    const lightBar = new THREE.Mesh(new THREE.BoxGeometry(lightX * 2, 0.046, 0.08), this.taillightMat);
+    lightBar.position.set(0, 0.78, zBack);
+    bodyGroup.add(hlL, hlR, tlL, tlR, diffuser, lightBar);
 
     // Nitro exhaust flames (hidden when inactive)
     const flameL = new THREE.Mesh(this.flameGeo, this.flameMat);

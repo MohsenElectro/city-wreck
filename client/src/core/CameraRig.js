@@ -22,7 +22,7 @@ export class CameraRig {
 
     this._modeIndex = 0;
     this._modes = [
-      { name: 'normal', dist: 11.5, height: 5.2, lookAhead: 5.5, fovOffset: 0 },
+      { name: 'normal', dist: 8.4, height: 3.75, lookAhead: 4.5, fovOffset: 0 },
       { name: 'close', dist: 8.2, height: 3.9, lookAhead: 6.5, fovOffset: 6 },
       { name: 'wide', dist: 16.0, height: 7.4, lookAhead: 4.5, fovOffset: -2 },
     ];
@@ -118,7 +118,7 @@ export class CameraRig {
     const forwardZ = Math.cos(rotY);
 
     const preset = this._modes[this._modeIndex] || this._modes[0];
-    const chaseDist = preset.dist + speedRatio * 3.8 + nitroBoost * 2.2;
+    const chaseDist = preset.dist + speedRatio * 2.2 + nitroBoost * 2.2;
     const chaseHeight = preset.height + speedRatio * 0.9;
 
     this._desiredPos.set(
@@ -133,6 +133,10 @@ export class CameraRig {
       targetState.z + forwardZ * (preset.lookAhead + speedRatio * 3)
     );
 
+    if (this._currentPos.distanceToSquared(this._desiredPos) > 60 ** 2) {
+      this._currentPos.copy(this._desiredPos);
+      this._currentLookAt.copy(this._desiredLookAt);
+    }
     const posLerp = 1 - Math.exp(-9.5 * safeDt);
     const lookLerp = 1 - Math.exp(-13 * safeDt);
     this._currentPos.lerp(this._desiredPos, posLerp);

@@ -48,10 +48,17 @@ function createBuildingWindowTexture(accentHex = 0x00e5ff, secondaryHex = 0xff2b
     for (let col = 0; col < cols; col++) {
       const seed = Math.sin(r * 19.7 + col * 73.1) * 43758.5453;
       const frac = seed - Math.floor(seed);
-      if (frac > 0.38) {
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = r % 5 === 0 ? '#364052' : '#252d41';
+      ctx.fillRect(col * cw, r * rh, cw, 1);
+      ctx.fillStyle = '#0b1121';
+      ctx.fillRect(col * cw + 1, r * rh + 2, cw - 2, rh - 3);
+      if (frac > 0.48) {
         ctx.fillStyle = frac > 0.86 ? b : frac > 0.62 ? a : '#ffe9b8';
-        ctx.globalAlpha = 0.55 + (frac * 0.45);
-        ctx.fillRect(col * cw + 3, r * rh + 3, cw - 6, rh - 5);
+        ctx.globalAlpha = 0.32 + 0.6 * Math.abs(Math.sin(r * 7));
+        ctx.fillRect(col * cw + 2, r * rh + 3, cw - 4, rh - 6);
+        ctx.fillStyle = '#121827';
+        ctx.fillRect(col * cw + 7, r * rh + 3, 1, rh - 6);
       }
     }
   }
@@ -72,51 +79,48 @@ function createBuildingWindowTexture(accentHex = 0x00e5ff, secondaryHex = 0xff2b
 function createRoadGridTexture(accentHex = 0x00e5ff, secondaryHex = 0xff2bd6) {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
+  c.width = c.height = 1024;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#201c3a';
-  ctx.fillRect(0, 0, 256, 256);
-
-  // Subtle asphalt grain
-  ctx.fillStyle = 'rgba(255,255,255,0.03)';
-  for (let i = 0; i < 64; i++) {
-    ctx.fillRect((i * 47) % 256, (i * 83) % 256, 3, 3);
+  ctx.fillStyle = '#27283a';
+  ctx.fillRect(0, 0, c.width, c.height);
+  let seed = 137;
+  for (let i = 0; i < 110000; i++) {
+    seed = Math.imul(seed, 1664525) + 1013904223 | 0;
+    ctx.fillStyle = seed < 0 ? '#ffffff12' : '#00000030';
+    ctx.fillRect(seed & 1023, (seed >>> 16) & 1023, 2, 2);
   }
+  ctx.scale(4, 4);
 
   const a = '#' + accentHex.toString(16).padStart(6, '0');
   const b = '#' + secondaryHex.toString(16).padStart(6, '0');
 
   // Visible road strips occupy 0..30px and 226..256px; 30..226px is covered by the block pad.
   // Glowing sidewalk kerbs at 28..31px and 225..228px (X and Y axes)
-  ctx.fillStyle = a;
-  ctx.fillRect(0, 28, 256, 3);
-  ctx.fillRect(0, 225, 256, 3);
-  ctx.fillStyle = b;
-  ctx.fillRect(28, 0, 3, 256);
-  ctx.fillRect(225, 0, 3, 256);
-
-  // Center dashed lines at 0..2px / 254..256px
-  ctx.fillStyle = 'rgba(255,255,255,0.55)';
-  for (let t = 8; t < 256; t += 32) {
-    ctx.fillRect(t, 0, 14, 2);
-    ctx.fillRect(t, 254, 14, 2);
-    ctx.fillRect(0, t, 2, 14);
-    ctx.fillRect(254, t, 2, 14);
-  }
-
-  // Lane dashes at 15px / 241px
-  ctx.fillStyle = 'rgba(255,255,255,0.28)';
-  for (let t = 16; t < 256; t += 32) {
-    ctx.fillRect(t, 15, 10, 2);
-    ctx.fillRect(t, 241, 10, 2);
-    ctx.fillRect(15, t, 2, 10);
-    ctx.fillRect(241, t, 2, 10);
+  // Rotate one approach to draw all four sides without painting across the junction.
+  for (let side = 0; side < 4; side++) {
+    ctx.save();
+    ctx.shadowColor = ctx.fillStyle = side % 2 ? b : a;
+    ctx.shadowBlur = 25;
+    ctx.fillRect(29, 28, 198, 2);
+    ctx.restore();
+    ctx.fillStyle = '#ffdc8e';
+    ctx.fillRect(40, 0.45, 176, 0.45);
+    ctx.fillStyle = '#e3edff99';
+    for (let t = 44; t < 214; t += 21) ctx.fillRect(t, 14, 9, 0.6);
+    for (let t = 1; t < 26; t += 4) {
+      ctx.fillRect(31, t, 6, 2);
+      ctx.fillRect(219, t, 6, 2);
+    }
+    ctx.fillRect(39, 1, 0.7, 25);
+    ctx.fillRect(40, 26, 176, 0.5);
+    ctx.translate(256, 0);
+    ctx.rotate(Math.PI / 2);
   }
 
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
   tex.repeat.set(CITY_CONFIG.gridCount, CITY_CONFIG.gridCount);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
