@@ -17,6 +17,8 @@ export class VehicleRenderer {
     this.scene = scene;
     this.themeManager = themeManager;
     this.carMeshes = new Map();
+    this.lightWash = this._createLightWash();
+    this.scene.add(this.lightWash);
 
     // Shared geometries for low draw-call overhead
     this.wheelGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.38, 12);
@@ -235,6 +237,34 @@ export class VehicleRenderer {
     return group;
   }
 
+  _createLightWash() {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    for (const x of [44, 84]) {
+      for (const front of [true, false]) {
+        ctx.save();
+        ctx.translate(x, front ? 103 : 23);
+        ctx.scale(0.52, front ? 1 : 0.6);
+        const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, 44);
+        gradient.addColorStop(0, front ? '#9addff80' : '#ff1434ce');
+        gradient.addColorStop(1, 'transparent');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(-44, -44, 88, 88);
+        ctx.restore();
+      }
+    }
+    const geo = new THREE.PlaneGeometry(5, 10);
+    geo.rotateX(-Math.PI / 2);
+    const material = new THREE.MeshBasicMaterial({
+      map: new THREE.CanvasTexture(canvas), blending: THREE.AdditiveBlending,
+      transparent: true, depthWrite: false
+    });
+    const wash = new THREE.Mesh(geo, material);
+    wash.visible = false;
+    return wash;
+  }
+
   _addWheels(group, wheels, xOff, zFront, zBack, y, scale, onlyRear = false) {
     const positions = onlyRear
       ? [
@@ -267,6 +297,7 @@ export class VehicleRenderer {
    */
   syncCars(carsIterable, localPlayerId, cameraPos = null, dt = 0.016) {
     const activeIds = new Set();
+    this.lightWash.visible = false;
 
     for (const car of carsIterable) {
       if (!car || !car.id) continue;
@@ -283,6 +314,12 @@ export class VehicleRenderer {
       mesh.rotation.order = 'YXZ';
       mesh.rotation.y = car.rotY;
 
+      if (car.id === localPlayerId && car.alive && car.grounded && car.y < 0.06) {
+        this.lightWash.visible = true;
+        this.lightWash.position.set(car.x, 0.035, car.z);
+        this.lightWash.rotation.y = car.rotY;
+        this.lightWash.material.opacity = 0.65 + 0.35 * (car.brakeDive || 0);
+      }
       const ud = mesh.userData;
       const body = ud.bodyGroup;
 
