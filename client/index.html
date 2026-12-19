@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#0b081a">
+  <title>CITY WRECK 3D | نبرد سرعت شهری</title>
+  <link rel="stylesheet" href="./styles/main.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- Cinematic Screen FX Overlays -->
+  <div id="vignette"></div>
+  <div id="speedLines"></div>
+  <div id="nitroEdge"></div>
+  <div id="damageFlash"></div>
+  <div id="explosionFlash"></div>
+  <div id="letterboxTop"></div>
+  <div id="letterboxBot"></div>
+
+  <!-- Projected World Markers & Floating Popups -->
+  <div id="markers"></div>
+  <div id="popups"></div>
+  <div id="comboPop"></div>
+  <div id="countdown"></div>
+
+  <!-- Boot / Loading Layer -->
+  <div id="boot">
+    <div class="boot-card">
+      <div class="brand">CITY<b>WRECK</b><em>3D</em></div>
+      <p>در حال آماده‌سازی موتور سه‌بعدی و نقشه شهر...</p>
+      <div class="boot-bar"><div class="boot-fill"></div></div>
+    </div>
+  </div>
+
+  <!-- In-Game HUD -->
+  <div id="hud">
+    <div class="hud-top">
+      <div class="hud-brand">CITY<b>WRECK</b><em>3D</em></div>
+
+      <div class="hud-trip">
+        <div class="hud-trip-row">
+          <span class="badge-mode" id="hudModeLabel">رسیدن به مقصد</span>
+          <span class="badge-timer" id="hudTimer">00:00</span>
+          <span class="badge-alive" id="hudAlive">زنده: 1/1</span>
+        </div>
+        <div class="hud-trip-sub">
+          <span>فاصله: <b id="hudDist">0m</b></span>
+          <span>رتبه: <b id="hudRank">#1</b></span>
+          <span>تخریب: <b id="hudKills">0</b></span>
+          <span>امتیاز: <b id="hudScore">0</b></span>
+        </div>
+        <div class="hud-progress"><div id="hudProgressFill"></div></div>
+      </div>
+
+      <div class="hud-tools">
+        <button id="btnSound" title="صدا">🔊</button>
+        <button id="btnCam" title="دوربین">🎥</button>
+        <button id="btnPause" title="توقف">⏸</button>
+      </div>
+    </div>
+
+    <div id="killFeed" class="kill-feed"></div>
+
+    <!-- HP Bar -->
+    <div class="hud-hp-wrap">
+      <div class="hud-hp-label"><span>بدنه</span><b id="hudHpText">100%</b></div>
+      <div class="hud-hp-bar"><div id="hudHpFill"></div></div>
+    </div>
+
+    <!-- Minimap Radar -->
+    <div id="minimap">
+      <canvas id="minimapCanvas" width="168" height="168"></canvas>
+      <span id="minimapLabel">RADAR</span>
+    </div>
+
+    <!-- Bottom Left: Speedometer -->
+    <div class="hud-meter hud-speed">
+      <div class="meter-val" id="hudSpeed">0</div>
+      <div class="meter-unit">KM/H</div>
+      <div class="meter-bar"><div id="hudSpeedFill"></div></div>
+    </div>
+
+    <!-- Bottom Right: Nitro & Ability -->
+    <div class="hud-meter hud-boost">
+      <div class="ability-pill" id="hudAbility">
+        <span class="ability-key">E</span>
+        <span id="hudAbilityName">شوک‌ویو</span>
+        <div class="ability-cd"><div id="hudAbilityFill"></div></div>
+      </div>
+      <div class="boost-title">NITRO <kbd>SHIFT</kbd></div>
+      <div class="meter-bar nitro-bar"><div id="hudNitroFill"></div></div>
+    </div>
+
+    <!-- Mobile Touch Controls -->
+    <div id="touchControls" class="touch-controls">
+      <div class="touch-group touch-steer">
+        <button data-ctrl="left">◀</button>
+        <button data-ctrl="right">▶</button>
+      </div>
+      <div class="touch-group touch-action">
+        <button data-ctrl="ability" class="t-ability">E</button>
+        <button data-ctrl="nitro" class="t-nitro">⚡</button>
+        <button data-ctrl="brake" class="t-brake">■</button>
+        <button data-ctrl="throttle" class="t-gas">▲</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Overlays Root (Lobby, Garage, Create Room, Waiting Room, Pause, Results) -->
+  <div id="overlay" class="show"></div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

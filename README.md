@@ -1,0 +1,56 @@
+# City Wreck — Multiplayer 3D Urban Demolition Racer
+
+بازی چندنفره سه‌بعدی مسابقه‌ای و تخریب شهری با پشتیبانی از ۲ تا ۱۰۰ بازیکن، ساخت اتاق اختصاصی با کد دعوت، ۴ حالت بازی و سرور WebSocket مقیاس‌پذیر.
+
+## Architecture / معماری
+
+- **Client (`client/`)**: Static Three.js web app deployed directly to **GitHub Pages**.
+- **Server (`server/`)**: Node.js ES6 WebSocket server (`ws`) with adaptive tick rate, 2D spatial hash AOI filtering, server-authoritative combat validation, and atomic JSON leaderboard storage. Deployed to **Render**.
+
+---
+
+## Deployment Guide / راهنمای دیپلوی
+
+### 1. Frontend — GitHub Pages (`mohsen-niksirat/city-wreck`)
+
+1. Push this repository to `https://github.com/mohsen-niksirat/city-wreck` on branch `main`.
+2. In GitHub repository **Settings → Pages**, set **Source** to **GitHub Actions**.
+3. The workflow `.github/workflows/deploy-pages.yml` automatically deploys `client/` (with `client/.nojekyll`) to:
+   `https://mohsen-niksirat.github.io/city-wreck/`
+
+### 2. Backend — Render (`MohsenElectro/city-wreck` Fork)
+
+1. Fork `mohsen-niksirat/city-wreck` to `MohsenElectro/city-wreck` on GitHub.
+2. In **Render Dashboard**, click **New → Blueprint** (or **New → Web Service**) and connect `MohsenElectro/city-wreck`.
+3. `render.yaml` automatically configures:
+   - `rootDir: server`
+   - `buildCommand: npm install`
+   - `startCommand: npm start`
+   - `healthCheckPath: /health`
+4. After deployment, note your Render URL (e.g. `https://city-wreck-server.onrender.com`).
+5. Point the client's WebSocket server URL to `wss://city-wreck-server.onrender.com`.
+
+### 3. Local Development / اجرای محلی
+
+```bash
+cd server
+npm install
+npm start
+```
+
+Server listens on `http://0.0.0.0:3000` (or `process.env.PORT`).
+
+- `GET /health` → `{ ok: true, rooms, players, uptime }`
+- `GET /api/rooms` → Public lobby room list
+- `GET /api/leaderboard` → Top players leaderboard
+
+---
+
+## Game Modes / حالت‌های بازی
+
+| Mode ID | Description |
+| --- | --- |
+| `point_to_point` | First player to reach the finish objective wins |
+| `last_car_standing` | Shrinking hazard zone demolition; last alive wins |
+| `checkpoint_chaos` | Race through all sequential checkpoints across the city |
+| `destruction_rush` | Timed score attack driven by takedowns and damage |

@@ -1,0 +1,190 @@
+import { CITY_CONFIG, GAME_MODES } from '../shared/Constants.js';
+
+/**
+ * Unified match rules for both offline (bot) and online matches across
+ * point_to_point, last_car_standing, checkpoint_chaos, and destruction_rush.
+ */
+export class ClientModeManager {
+  constructor() {
+    this.modeId = 'point_to_point';
+    this.elapsed = 0;
+    this.roundTime = CITY_CONFIG.defaultRoundTime;
+    this.finished = false;
+    this.winnerId = null;
+
+    // Destination / checkpoint target
+    this.target = { x: 0, z: -260, radius: 18 };
+    this.checkpoints = [];
+    this.checkpointIndex = 0;
+
+    // Shrinking zone for last_car_standing
+    this.zone = {
+      active: false,
+      x: 0,
+      z: 0,
+      radius: CITY_CONFIG.worldHalfSize,
+      minRadius: 36,
+      shrinkSpeed: 4.5
+    };
+  }
+
+  /**
+   * Initializes mode rules for a new match.
+   * @param {string} modeId
+   * @param {{ target?: {x:number,z:number}, roundTime?: number }} [opts={}]
+   */
+  start(modeId = 'point_to_point', opts = {}) {
+    this.modeId = GAME_MODES[modeId] ? modeId : 'point_to_point';
+    this.elapsed = 0;
+    this.roundTime = opts.roundTime || (this.modeId === 'checkpoint_chaos' ? 120 : 150);
+    this.finished = false;
+    this.winnerId = null;
+    this.checkpointIndex = 0;
+
+    const half = CITY_CONFIG.worldHalfSize - 60;
+    if (opts.target) {
+      this.target = { x: opts.target.x, z: opts.target.z, radius: 18 };
+    } else {
+      this.target = {
+        x: (Math.random() * 2 - 1) * half * 0.7,
+        z: -half * 0.75,
+        radius: 18
+      };
+    }
+
+    this.checkpoints = [];
+    if (this.modeId === 'checkpoint_chaos') {
+      for (let i = 0; i < 12; i++) {
+        this.checkpoints.push({
+          x: Math.sin(i * 1.1) * half * 0.7,
+          z: Math.cos(i * 0.9) * half * 0.7
+        });
+      }
+      this.target = { ...this.checkpoints[0], radius: 18 };
+    }
+
+    this.zone = {
+      active: this.modeId === 'last_car_standing',
+      x: 0,
+      z: 0,
+      radius: CITY_CONFIG.worldHalfSize * 1.05,
+      minRadius: 36,
+      shrinkSpeed: (CITY_CONFIG.worldHalfSize * 1.05 - 36) / Math.max(40, this.roundTime * 0.85)
+    };
+  }
+
+  /**
+   * Advances mode timers, shrinking zone, and checks win conditions.
+   * @param {number} dt
+   * @param {Array<object>} entities
+   * @returns {{ ended: boolean, winnerId: string|null, reason: string|null, checkpointHit: object|null }}
+   */
+  update(dt, entities) {
+    if (this.finished) {
+      return { ended: true, winnerId: this.winnerId, reason: 'finished', checkpointHit: null };
+    }
+
+    this.elapsed += dt;
+    let checkpointHit = null;
+
+    if (this.zone.active) {
+      this.zone.radius = Math.max(this.zone.minRadius, this.zone.radius - this.zone.shrinkSpeed * dt);
+      for (const e of entities) {
+        if (!e.alive) continue;
+        const d = Math.hypot(e.x - this.zone.x, e.z - this.zone.z);
+        if (d > this.zone.radius) {
+          e.hp = Math.max(0, e.hp - 12 * dt);
+          if (e.hp <= 0) e.alive = false;
+        }
+      }
+    }
+
+    if (this.modeId === 'point_to_point') {
+      for (const e of entities) {
+        if (!e.alive) continue;
+        if (Math.hypot(e.x - this.target.x, e.z - this.target.z) <= this.target.radius) {
+          this.finished = true;
+          this.winnerId = e.id;
+          return { ended: true, winnerId: e.id, reason: 'destination', checkpointHit: null };
+        }
+      }
+    } else if (this.modeId === 'checkpoint_chaos') {
+      for (const e of entities) {
+        if (!e.alive) continue;
+        if (Math.hypot(e.x - this.target.x, e.z - this.target.z) <= this.target.radius) {
+          e.score = (e.score || 0) + 100;
+          e.checkpoints = (e.checkpoints || 0) + 1;
+          if (e.isLocal) {
+            checkpointHit = { ...this.target };
+          }
+          this.checkpointIndex = (this.checkpointIndex + 1) % this.checkpoints.length;
+          this.target = { ...this.checkpoints[this.checkpointIndex], radius: 18 };
+          break;
+        }
+      }
+    }
+
+    const alive = entities.filter((e) => e.alive);
+    if (this.modeId === 'last_car_standing' && entities.length > 1 && alive.length <= 1) {
+      this.finished = true;
+      this.winnerId = alive[0]?.id || null;
+      return { ended: true, winnerId: this.winnerId, reason: 'last_standing', checkpointHit };
+    }
+
+    if (this.elapsed >= this.roundTime) {
+      const sorted = [...entities].sort((a, b) => (b.score || 0) - (a.score || 0));
+      this.finished = true;
+      this.winnerId = sorted[0]?.id || null;
+      return { ended: true, winnerId: this.winnerId, reason: 'time_up', checkpointHit };
+    }
+
+    return { ended: false, winnerId: null, reason: null, checkpointHit };
+  }
+
+  /**
+   * Remaining round time in seconds.
+   * @returns {number}
+   */
+  getTimeLeft() {
+    return Math.max(0, this.roundTime - this.elapsed);
+  }
+
+  /**
+   * Distance from a position to the current objective.
+   * @param {number} x
+   * @param {number} z
+   * @returns {number}
+   */
+  getDistanceToTarget(x, z) {
+    return Math.hypot(x - this.target.x, z - this.target.z);
+  }
+
+  /**
+   * Computes sorted leaderboard rows for display.
+   * @param {Array<object>} entities
+   * @returns {Array<object>}
+   */
+  getLeaderboard(entities) {
+    return [...entities]
+      .sort((a, b) => {
+        if (this.modeId === 'last_car_standing') {
+          if (a.alive !== b.alive) return a.alive ? -1 : 1;
+        }
+        if (this.modeId === 'point_to_point') {
+          const da = this.getDistanceToTarget(a.x, a.z);
+          const db = this.getDistanceToTarget(b.x, b.z);
+          return da - db;
+        }
+        return (b.score || 0) - (a.score || 0);
+      })
+      .map((e, i) => ({
+        rank: i + 1,
+        id: e.id,
+        name: e.name || 'Bot',
+        score: Math.round(e.score || 0),
+        kills: e.kills || 0,
+        alive: !!e.alive,
+        isLocal: !!e.isLocal
+      }));
+  }
+}

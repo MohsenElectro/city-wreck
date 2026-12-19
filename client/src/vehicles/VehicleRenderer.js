@@ -1,0 +1,368 @@
+/**
+ * @file VehicleRenderer.js
+ * Procedural multi-part 3D vehicle renderer for speedster, bruiser, and juggernaut
+ * with wheels, spoilers, bullbars, armor plates, taillights, nitro flames,
+ * damage deformation, and distance LOD.
+ */
+
+import * as THREE from 'three';
+import { VEHICLE_SPECS } from './VehicleSpecs.js';
+
+export class VehicleRenderer {
+  /**
+   * @param {THREE.Scene} scene
+   * @param {Object|null} themeManager
+   */
+  constructor(scene, themeManager = null) {
+    this.scene = scene;
+    this.themeManager = themeManager;
+    this.carMeshes = new Map();
+
+    // Shared geometries for low draw-call overhead
+    this.wheelGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.38, 12);
+    this.wheelGeo.rotateZ(Math.PI / 2);
+    this.flameGeo = new THREE.ConeGeometry(0.24, 1.35, 7);
+    this.flameGeo.rotateX(-Math.PI / 2);
+
+    this.wheelMat = new THREE.MeshStandardMaterial({ color: 0x16181d, roughness: 0.9, metalness: 0.1 });
+    this.glassMat = new THREE.MeshStandardMaterial({ color: 0x0f1a26, roughness: 0.15, metalness: 0.85 });
+    this.metalMat = new THREE.MeshStandardMaterial({ color: 0x454b54, roughness: 0.4, metalness: 0.78 });
+    this.taillightMat = new THREE.MeshBasicMaterial({ color: 0xff2233 });
+    this.headlightMat = new THREE.MeshBasicMaterial({ color: 0xfff5cc });
+    this.flameMat = new THREE.MeshBasicMaterial({
+      color: 0x00e5ff,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.wreckMat = new THREE.MeshStandardMaterial({ color: 0x1d1a18, roughness: 0.95, metalness: 0.15 });
+  }
+
+  /**
+   * Build a multi-part procedural vehicle mesh group.
+   * @param {string} carId
+   * @param {number} [color]
+   * @returns {THREE.Group}
+   */
+  createShowcaseMesh(carId, color) {
+    const spec = VEHICLE_SPECS[carId] || VEHICLE_SPECS.bruiser;
+    const bodyColor = color ?? spec.defaultColor;
+    const group = new THREE.Group();
+
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: bodyColor,
+      roughness: 0.35,
+      metalness: 0.55,
+    });
+    const accentMat = new THREE.MeshStandardMaterial({
+      color: spec.accentColor,
+      roughness: 0.3,
+      metalness: 0.65,
+    });
+
+    const wheels = [];
+    let bodyGroup = new THREE.Group();
+    group.add(bodyGroup);
+
+    if (spec.id === 'speedster') {
+      // Sleek low-slung chassis
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.52, 4.35), bodyMat);
+      chassis.position.set(0, 0.58, 0);
+      chassis.castShadow = true;
+      chassis.receiveShadow = true;
+      bodyGroup.add(chassis);
+
+      // Sloped aero cabin
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.42, 1.9), this.glassMat);
+      cabin.position.set(0, 0.98, -0.2);
+      cabin.castShadow = true;
+      bodyGroup.add(cabin);
+
+      // Rear racing wing
+      const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 0.3), this.metalMat);
+      wingL.position.set(-0.72, 0.98, -1.9);
+      const wingR = wingL.clone();
+      wingR.position.x = 0.72;
+      const wingTop = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.1, 0.52), accentMat);
+      wingTop.position.set(0, 1.2, -1.95);
+      bodyGroup.add(wingL, wingR, wingTop);
+
+      // Front splitter
+      const splitter = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.1, 0.45), accentMat);
+      splitter.position.set(0, 0.36, 2.2);
+      bodyGroup.add(splitter);
+
+      this._addWheels(group, wheels, 0.96, 1.38, -1.35, 0.44, 0.92);
+    } else if (spec.id === 'juggernaut') {
+      // Heavy armored rig
+      const base = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.88, 5.75), bodyMat);
+      base.position.set(0, 0.92, 0);
+      base.castShadow = true;
+      base.receiveShadow = true;
+      bodyGroup.add(base);
+
+      // Tall armored cab
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.95, 2.15), bodyMat);
+      cab.position.set(0, 1.72, 1.2);
+      cab.castShadow = true;
+      bodyGroup.add(cab);
+
+      const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.48, 0.12), this.glassMat);
+      windshield.position.set(0, 1.78, 2.26);
+      bodyGroup.add(windshield);
+
+      // Heavy steel ram plow
+      const plow = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.72, 0.48), this.metalMat);
+      plow.position.set(0, 0.78, 2.95);
+      plow.castShadow = true;
+      bodyGroup.add(plow);
+
+      // Side armor skirts
+      const skirtL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.56, 3.8), accentMat);
+      skirtL.position.set(-1.38, 0.88, -0.3);
+      const skirtR = skirtL.clone();
+      skirtR.position.x = 1.38;
+      bodyGroup.add(skirtL, skirtR);
+
+      // Twin exhaust stacks
+      const stackL = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.2, 8), this.metalMat);
+      stackL.position.set(-1.12, 2.15, 0.05);
+      const stackR = stackL.clone();
+      stackR.position.x = 1.12;
+      bodyGroup.add(stackL, stackR);
+
+      this._addWheels(group, wheels, 1.28, 1.9, -1.75, 0.62, 1.3);
+      this._addWheels(group, wheels, 1.28, -0.35, -0.35, 0.62, 1.3, true);
+    } else {
+      // Bruiser: classic derby muscle car with front bullbar
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.68, 4.7), bodyMat);
+      chassis.position.set(0, 0.68, 0);
+      chassis.castShadow = true;
+      chassis.receiveShadow = true;
+      bodyGroup.add(chassis);
+
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.52, 2.05), bodyMat);
+      cabin.position.set(0, 1.22, -0.25);
+      cabin.castShadow = true;
+      bodyGroup.add(cabin);
+
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.38, 1.9), this.glassMat);
+      glass.position.set(0, 1.23, -0.22);
+      bodyGroup.add(glass);
+
+      // Supercharger hood blower
+      const blower = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.32, 0.8), this.metalMat);
+      blower.position.set(0, 1.12, 1.22);
+      bodyGroup.add(blower);
+
+      // Heavy bullbar
+      const bullbar = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.48, 0.32), this.metalMat);
+      bullbar.position.set(0, 0.68, 2.46);
+      bodyGroup.add(bullbar);
+
+      // Racing stripe
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.04, 4.65), accentMat);
+      stripe.position.set(0, 1.03, 0);
+      bodyGroup.add(stripe);
+
+      this._addWheels(group, wheels, 1.08, 1.5, -1.45, 0.5, 1.02);
+    }
+
+    // Headlights & Taillights
+    const zFront = spec.dimensions.length * 0.5 + 0.02;
+    const zBack = -spec.dimensions.length * 0.5 - 0.02;
+    const lightX = spec.dimensions.width * 0.34;
+    const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.16, 0.08), this.headlightMat);
+    hlL.position.set(-lightX, 0.72, zFront);
+    const hlR = hlL.clone();
+    hlR.position.x = lightX;
+    const tlL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.08), this.taillightMat);
+    tlL.position.set(-lightX, 0.74, zBack);
+    const tlR = tlL.clone();
+    tlR.position.x = lightX;
+    bodyGroup.add(hlL, hlR, tlL, tlR);
+
+    // Nitro exhaust flames (hidden when inactive)
+    const flameL = new THREE.Mesh(this.flameGeo, this.flameMat);
+    flameL.position.set(-0.48, 0.45, zBack - 0.68);
+    flameL.visible = false;
+    const flameR = flameL.clone();
+    flameR.position.x = 0.48;
+    bodyGroup.add(flameL, flameR);
+
+    // Shockwave shield shell (hidden unless active)
+    const shieldGeo = new THREE.SphereGeometry(spec.radius * 1.18, 14, 10);
+    const shieldMat = new THREE.MeshBasicMaterial({
+      color: 0x33ddff,
+      transparent: true,
+      opacity: 0.24,
+      wireframe: true,
+    });
+    const shield = new THREE.Mesh(shieldGeo, shieldMat);
+    shield.position.y = 0.9;
+    shield.visible = false;
+    group.add(shield);
+
+    group.userData = {
+      bodyGroup,
+      bodyMat,
+      originalColor: bodyColor,
+      wheels,
+      flames: [flameL, flameR],
+      shield,
+      carId: spec.id,
+      isWrecked: false,
+    };
+
+    return group;
+  }
+
+  _addWheels(group, wheels, xOff, zFront, zBack, y, scale, onlyRear = false) {
+    const positions = onlyRear
+      ? [
+          [-xOff, y, zFront],
+          [xOff, y, zFront],
+        ]
+      : [
+          [-xOff, y, zFront],
+          [xOff, y, zFront],
+          [-xOff, y, zBack],
+          [xOff, y, zBack],
+        ];
+    for (const [x, wy, z] of positions) {
+      const w = new THREE.Mesh(this.wheelGeo, this.wheelMat);
+      w.position.set(x, wy, z);
+      w.scale.setScalar(scale);
+      group.add(w);
+      wheels.push(w);
+    }
+  }
+
+  /**
+   * Synchronize all active car states with Three.js meshes.
+   * @param {Iterable<Object>} carsIterable
+   * @param {string} localPlayerId
+   * @param {THREE.Vector3|null} cameraPos
+   * @param {number} dt
+   */
+  syncCars(carsIterable, localPlayerId, cameraPos = null, dt = 0.016) {
+    const activeIds = new Set();
+
+    for (const car of carsIterable) {
+      if (!car || !car.id) continue;
+      activeIds.add(car.id);
+
+      let mesh = this.carMeshes.get(car.id);
+      if (!mesh) {
+        mesh = this.createShowcaseMesh(car.carId, car.color);
+        this.scene.add(mesh);
+        this.carMeshes.set(car.id, mesh);
+      }
+
+      mesh.position.set(car.x, car.y, car.z);
+      mesh.rotation.order = 'YXZ';
+      mesh.rotation.y = car.rotY;
+
+      const ud = mesh.userData;
+      const body = ud.bodyGroup;
+
+      // Visual damage tilt & wreck state
+      const hpRatio = Math.max(0, Math.min(1, car.hp / Math.max(1, car.maxHp)));
+      const damageTilt = (1 - hpRatio) * 0.08 * Math.sin(car.id.length * 3.1);
+      body.rotation.x = car.pitch || 0;
+      body.rotation.z = (car.roll || 0) + damageTilt;
+
+      if (!car.alive && !ud.isWrecked) {
+        ud.isWrecked = true;
+        body.traverse((child) => {
+          if (child.isMesh && child.material === ud.bodyMat) {
+            child.material = this.wreckMat;
+          }
+        });
+      } else if (car.alive && ud.isWrecked) {
+        ud.isWrecked = false;
+        body.traverse((child) => {
+          if (child.isMesh && child.material === this.wreckMat) {
+            child.material = ud.bodyMat;
+          }
+        });
+      }
+
+      // Distance LOD for wheels/flames
+      let highDetail = true;
+      if (cameraPos && car.id !== localPlayerId) {
+        const dSq =
+          (car.x - cameraPos.x) * (car.x - cameraPos.x) +
+          (car.z - cameraPos.z) * (car.z - cameraPos.z);
+        highDetail = dSq < 110 * 110;
+      }
+
+      if (highDetail) {
+        const wheels = ud.wheels;
+        for (let i = 0; i < wheels.length; i++) {
+          wheels[i].rotation.x = car.wheelSpin || 0;
+          if (i < 2) {
+            wheels[i].rotation.y = -(car.steerAngle || 0) * 0.45;
+          }
+        }
+      }
+
+      // Hit flash tint
+      if (car.alive && car.hitFlash > 0.05) {
+        ud.bodyMat.emissive.setHex(0xff5500);
+        ud.bodyMat.emissiveIntensity = car.hitFlash * 0.9;
+      } else {
+        ud.bodyMat.emissiveIntensity = 0;
+      }
+
+      // Nitro flames
+      const showFlame = car.alive && (car.nitroActive || (car.abilityActive && car.abilityType === 'overdrive'));
+      for (let i = 0; i < ud.flames.length; i++) {
+        const f = ud.flames[i];
+        f.visible = showFlame;
+        if (showFlame) {
+          const pulse = 0.8 + Math.random() * 0.55;
+          f.scale.set(1, 1, pulse);
+        }
+      }
+
+      // Shockwave shield
+      if (ud.shield) {
+        const showShield = car.alive && car.abilityActive && car.abilityType === 'shockwave_shield';
+        ud.shield.visible = showShield;
+        if (showShield) {
+          ud.shield.rotation.y += dt * 3.0;
+        }
+      }
+    }
+
+    // Remove meshes for cars no longer present
+    for (const id of this.carMeshes.keys()) {
+      if (!activeIds.has(id)) {
+        this.removeCar(id);
+      }
+    }
+  }
+
+  /**
+   * Remove a single car mesh from the scene.
+   * @param {string} id
+   */
+  removeCar(id) {
+    const mesh = this.carMeshes.get(id);
+    if (!mesh) return;
+    this.scene.remove(mesh);
+    this.carMeshes.delete(id);
+  }
+
+  /**
+   * Remove all car meshes from the scene.
+   */
+  clear() {
+    for (const mesh of this.carMeshes.values()) {
+      this.scene.remove(mesh);
+    }
+    this.carMeshes.clear();
+  }
+}
