@@ -1,3 +1,4 @@
+import { TireTracks } from './vfx/TireTracks.js';
 import { Engine } from './core/Engine.js';
 import { CameraRig } from './core/CameraRig.js';
 import { InputManager } from './core/InputManager.js';
@@ -36,6 +37,7 @@ export class GameApp {
 
     this.physics = new CarPhysics();
     this.vehicles = new VehicleRenderer(this.engine.scene, this.themeManager);
+    this.tracks = new TireTracks(this.engine.scene);
     this.vehicles.terrain = this.collider;
     this.botAI = new BotController(this.cityMap);
     this.particles = new ParticlePool(this.engine.scene);
@@ -234,6 +236,7 @@ export class GameApp {
   }
 
   _beginMatch(modeId, themeId, botCount, target) {
+    this.tracks.reset();
     this.themeManager.applyTheme(themeId);
     this.modes.start(modeId, { target });
     this.beacons.setTarget?.({ x: this.modes.target.x, z: this.modes.target.z }, this.modes.target.radius || 18);
@@ -344,6 +347,7 @@ export class GameApp {
         }
       }
 
+      this.tracks.update(p);
       if (p.nitroActive) this.particles.spawnNitroFlame?.(p.x, p.y || 0, p.z, p.rotY || 0);
       if (p.drifting && Math.abs(p.speed || 0) > 8) this.particles.spawnDriftSmoke?.(p.x, p.y || 0, p.z);
       if (p.hp < (p.maxHp || 100) * 0.4) {
