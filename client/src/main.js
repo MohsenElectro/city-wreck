@@ -93,7 +93,7 @@ export class GameApp {
 
     this.engine.start({
       fixedUpdate: (dt) => this._fixedUpdate(dt),
-      renderUpdate: (dt) => this._renderUpdate(dt)
+      renderUpdate: (dt, alpha) => this._renderUpdate(dt, alpha)
     });
   }
 
@@ -283,6 +283,8 @@ export class GameApp {
       false,
       this.profile.getUpgrades(pData.carId)
     );
+    this.previousPose = {};
+    this.displayCar = Object.create(this.localPlayer);
     this.entities.push(this.localPlayer);
 
     const botPool = ['speedster', 'bruiser', 'juggernaut'];
@@ -350,6 +352,13 @@ export class GameApp {
     const inp = this.input.getState();
     const p = this.localPlayer;
 
+    if (p) {
+      const prev = this.previousPose;
+      prev.x = p.x;
+      prev.y = p.y;
+      prev.z = p.z;
+      prev.rotY = p.rotY;
+    }
     if (p && p.alive) {
       const stepRes = this.physics.stepCar
         ? this.physics.stepCar(p, inp, clampedDt, this.collider)
@@ -517,7 +526,7 @@ export class GameApp {
     }
   }
 
-  _renderUpdate(dt) {
+  _renderUpdate(dt, alpha = 1) {
     const clampedDt = Math.min(0.05, Math.max(0.001, dt));
     this.particles.update?.(clampedDt);
 
@@ -531,9 +540,21 @@ export class GameApp {
     const p = this.localPlayer;
     const inp = this.input.getState();
 
-    this.beacons.update?.(clampedDt, p);
-    this.vehicles.syncCars?.(this.entities, p?.id, this.engine.camera.position, clampedDt);
-    if (p) this.cameraRig.update?.(clampedDt, p, inp);
+    // Sample one pose for the car, light wash, beacon and camera between physics ticks.
+    const pose = this.displayCar;
+    const prev = this.previousPose;
+    if (p && prev.x !== undefined && Math.hypot(p.x - prev.x, p.z - prev.z) < 6) {
+      pose.x = prev.x + (p.x - prev.x) * alpha;
+      pose.y = prev.y + (p.y - prev.y) * alpha;
+      pose.z = prev.z + (p.z - prev.z) * alpha;
+      const yaw = p.rotY - prev.rotY;
+      pose.rotY = prev.rotY + Math.atan2(Math.sin(yaw), Math.cos(yaw)) * alpha;
+    } else if (p) {
+      Object.assign(pose, { x: p.x, y: p.y, z: p.z, rotY: p.rotY });
+    }
+    this.beacons.update?.(clampedDt, pose);
+    this.vehicles.syncCars?.(this.entities, p?.id, this.engine.camera.position, clampedDt, pose);
+    if (p) this.cameraRig.update?.(clampedDt, pose, inp);
 
     const lb = this.modes.getLeaderboard(this.entities);
     const myRow = lb.find((r) => r.isLocal) || { rank: 1 };

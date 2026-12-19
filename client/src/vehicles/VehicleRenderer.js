@@ -295,11 +295,12 @@ export class VehicleRenderer {
    * @param {THREE.Vector3|null} cameraPos
    * @param {number} dt
    */
-  syncCars(carsIterable, localPlayerId, cameraPos = null, dt = 0.016) {
+  syncCars(carsIterable, localPlayerId, cameraPos = null, dt = 0.016, localPose = null) {
     const activeIds = new Set();
     this.lightWash.visible = false;
 
-    for (const car of carsIterable) {
+    for (const entity of carsIterable) {
+      const car = localPose && entity?.id === localPlayerId ? localPose : entity;
       if (!car || !car.id) continue;
       activeIds.add(car.id);
 

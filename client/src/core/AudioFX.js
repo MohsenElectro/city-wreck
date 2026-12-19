@@ -3,9 +3,9 @@
  * Zero external audio assets required.
  */
 const ENGINES = {
-  speedster: { idle: 67, range: 196, gears: 6, harmonic: 2.01, filter: 1.3 },
-  bruiser: { idle: 48, range: 142, gears: 5, harmonic: 1.49, filter: 0.94 },
-  juggernaut: { idle: 34, range: 96, gears: 4, harmonic: 1.97, filter: 0.72 }
+  speedster: { idle: 48, range: 107, gears: 6, harmonic: 2, filter: 1.3 },
+  bruiser: { idle: 40, range: 93, gears: 5, harmonic: 2, filter: 0.94 },
+  juggernaut: { idle: 32, range: 74, gears: 4, harmonic: 2, filter: 0.72 }
 };
 
 export class AudioFX {
@@ -55,8 +55,8 @@ export class AudioFX {
     // Dual-oscillator engine hum
     this._engineOsc1 = this._ctx.createOscillator();
     this._engineOsc2 = this._ctx.createOscillator();
-    this._engineOsc1.type = 'sawtooth';
-    this._engineOsc2.type = 'triangle';
+    this._engineOsc1.type = 'triangle';
+    this._engineOsc2.type = 'sine';
     this._engineOsc1.frequency.value = 55;
     this._engineOsc2.frequency.value = 110;
 
@@ -68,7 +68,10 @@ export class AudioFX {
     this._engineGain.gain.value = 0.0;
 
     this._engineOsc1.connect(this._engineFilter);
-    this._engineOsc2.connect(this._engineFilter);
+    const overtone = this._ctx.createGain();
+    overtone.gain.value = 0.29;
+    this._engineOsc2.connect(overtone);
+    overtone.connect(this._engineFilter);
     this._engineFilter.connect(this._engineGain);
     this._engineGain.connect(this._masterGain);
 
@@ -128,18 +131,18 @@ export class AudioFX {
       const down = stage < this.gear - 1.22 && this.gear > 1;
       if (up || down) {
         this.gear += up ? 1 : -1;
-        this.shiftUntil = now + 0.115;
+        this.shiftUntil = now + 0.22;
       }
     }
     const rpm = Math.max(0, Math.min(1.15, stage - this.gear + 1));
-    const rev = this.gear === 1 ? rpm : 0.53 + 0.47 * rpm;
-    const dip = now < this.shiftUntil ? 0.58 : 1;
-    const baseFreq = engine.idle + rev * engine.range + (nitroActive ? 30 : 0);
+    const rev = this.gear === 1 ? rpm : 0.7 + 0.3 * rpm;
+    const dip = now < this.shiftUntil ? 0.85 : 1;
+    const baseFreq = engine.idle + rev * engine.range + (nitroActive ? 12 : 0);
 
-    this._engineOsc1.frequency.setTargetAtTime(baseFreq, now, 0.04);
-    this._engineOsc2.frequency.setTargetAtTime(baseFreq * engine.harmonic, now, 0.04);
+    this._engineOsc1.frequency.setTargetAtTime(baseFreq, now, 0.085);
+    this._engineOsc2.frequency.setTargetAtTime(baseFreq * engine.harmonic, now, 0.085);
     this._engineFilter.frequency.setTargetAtTime(engine.filter * (280 + rev * 900 + (nitroActive ? 600 : 0)), now, 0.05);
-    this._engineGain.gain.setTargetAtTime(dip * (0.06 + r * 0.1 + (nitroActive ? 0.05 : 0)), now, 0.05);
+    this._engineGain.gain.setTargetAtTime(dip * (0.05 + r * 0.075 + (nitroActive ? 0.025 : 0)), now, 0.05);
 
     if (this._driftGain) {
       const targetDrift = drifting && r > 0.12 ? Math.min(0.16, 0.05 + r * 0.08) : 0;
