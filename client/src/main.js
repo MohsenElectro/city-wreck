@@ -155,7 +155,7 @@ export class GameApp {
       }
     });
     this.network.on('match_over', (msg) => {
-      if (this.state !== 'playing') return;
+      if (!this.isOnline || !['playing', 'paused'].includes(this.state)) return;
       this.state = 'results';
       const lb = msg.leaderboard || this.modes.getLeaderboard(this.entities);
       const won = msg.winnerId === this.localPlayer?.id;
@@ -290,8 +290,17 @@ export class GameApp {
 
     const curInp = this.input.getState();
     if (curInp?.isTouch) {
-      this.ui.showCombo('لمس چپ/راست: فرمان • دو انگشت: نیترو');
+      this.ui.showCombo('لمس چپ/راست: فرمان');
     }
+  }
+
+  set state(next) {
+    if (next !== 'playing') this.audio.stopEngine();
+    this._state = next;
+  }
+
+  get state() {
+    return this._state;
   }
 
   setPaused(paused) {
@@ -317,10 +326,6 @@ export class GameApp {
     const p = this.localPlayer;
 
     if (p && p.alive) {
-      if (inp.isTouch) {
-        inp.throttle = 1;
-        inp.forward = 1;
-      }
       const stepRes = this.physics.stepCar
         ? this.physics.stepCar(p, inp, clampedDt, this.collider)
         : null;
@@ -456,6 +461,7 @@ export class GameApp {
       this.beacons.setZone?.({ x: this.modes.zone.x, z: this.modes.zone.z }, this.modes.zone.radius);
     }
 
+    if (!p?.alive) this.audio.stopEngine();
     if (modeRes.ended && !this.isOnline) {
       this.state = 'results';
       const lb = this.modes.getLeaderboard(this.entities);

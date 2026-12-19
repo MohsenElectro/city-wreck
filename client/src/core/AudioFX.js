@@ -90,6 +90,15 @@ export class AudioFX {
     this._unlocked = true;
   }
 
+  stopEngine() {
+    if (!this._unlocked || !this._driving) return;
+    this._driving = false;
+    const now = this._ctx.currentTime;
+    for (const node of [this._engineGain, this._driftGain]) {
+      node.gain.setTargetAtTime(0, now, 0.015);
+    }
+  }
+
   /**
    * Update continuous engine and drift sound parameters.
    * @param {number} speedRatio - 0..1+
@@ -99,6 +108,7 @@ export class AudioFX {
   updateEngine(speedRatio = 0, nitroActive = false, drifting = false) {
     if (!this._unlocked || !this._ctx || !this._engineGain) return;
     const now = this._ctx.currentTime;
+    this._driving = true;
     const r = Math.max(0, Math.min(1.4, speedRatio));
     const baseFreq = 48 + r * 145 + (nitroActive ? 45 : 0);
 
