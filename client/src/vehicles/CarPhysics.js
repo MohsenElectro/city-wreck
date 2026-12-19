@@ -76,6 +76,9 @@ export class CarPhysics {
       abilityActive: false,
       abilityType: stats.abilityType,
       hitFlash: 0,
+      wallDmgCooldown: 0,
+      hitDmgCooldown: 0,
+      spawnShield: 0,
       damageTilt: 0,
       kills: 0,
       wrecks: 0,
@@ -133,6 +136,9 @@ export class CarPhysics {
     const clampedDt = Math.min(Math.max(dt, 0), 0.05);
 
     if (car.hitFlash > 0) car.hitFlash = Math.max(0, car.hitFlash - clampedDt * 4.5);
+    if (car.wallDmgCooldown > 0) car.wallDmgCooldown = Math.max(0, car.wallDmgCooldown - clampedDt);
+    if (car.hitDmgCooldown > 0) car.hitDmgCooldown = Math.max(0, car.hitDmgCooldown - clampedDt);
+    if (car.spawnShield > 0) car.spawnShield = Math.max(0, car.spawnShield - clampedDt);
     if (car.abilityCooldown > 0) car.abilityCooldown = Math.max(0, car.abilityCooldown - clampedDt);
     if (car.abilityTimer > 0) {
       car.abilityTimer = Math.max(0, car.abilityTimer - clampedDt);
@@ -303,11 +309,12 @@ export class CarPhysics {
       }
     }
     if (col && (col.collided || col.hit)) {
-      if (col.impactSpeed > 18) {
-        const wallDmg = (col.impactSpeed - 18) * 0.45;
+      if (car.wallDmgCooldown <= 0 && car.spawnShield <= 0 && col.impactSpeed > 22) {
+        const wallDmg = (col.impactSpeed - 22) * 0.28;
         const shieldMult = car.abilityActive && car.abilityType === 'shockwave_shield' ? 0.25 : 1.0;
         car.hp = Math.max(0, car.hp - wallDmg * shieldMult);
         car.hitFlash = Math.min(1, car.hitFlash + 0.5);
+        car.wallDmgCooldown = 0.45;
         if (car.hp <= 0) car.alive = false;
       }
     }
@@ -421,15 +428,17 @@ export class CarPhysics {
           carA.vz -= nz * 16;
         }
 
-        if (carA.alive) {
+        if (carA.alive && carA.hitDmgCooldown <= 0 && carA.spawnShield <= 0) {
           carA.hp = Math.max(0, carA.hp - damageToA);
           carA.hitFlash = Math.min(1, damageToA / 18);
+          carA.hitDmgCooldown = 0.3;
           carA.lastAttackerId = carB.id;
           if (carA.hp <= 0) carA.alive = false;
         }
-        if (carB.alive) {
+        if (carB.alive && carB.hitDmgCooldown <= 0 && carB.spawnShield <= 0) {
           carB.hp = Math.max(0, carB.hp - damageToB);
           carB.hitFlash = Math.min(1, damageToB / 18);
+          carB.hitDmgCooldown = 0.3;
           carB.lastAttackerId = carA.id;
           if (carB.hp <= 0) carB.alive = false;
         }

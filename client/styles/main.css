@@ -645,6 +645,68 @@ body.wreck-cam #letterboxBot { height: 7.5vh; }
 .section-title { font-size: 13px; font-weight: 800; color: var(--muted); margin: 12px 0 6px; }
 .status-line { font-size: 12px; color: var(--accent-2); margin-top: 6px; }
 
+/* ---------- Edge Steer Hints & Bottom Action Dock ---------- */
+.steer-hint {
+  position: fixed;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 26px;
+  color: rgba(255, 255, 255, 0.2);
+  pointer-events: none;
+  z-index: 6;
+  transition: color 0.12s, transform 0.12s, text-shadow 0.12s;
+}
+.steer-hint.left { left: 10px; }
+.steer-hint.right { right: 10px; }
+.steer-hint.is-steering {
+  color: var(--accent-2);
+  transform: translateY(-50%) scale(1.22);
+  text-shadow: 0 0 14px rgba(92, 246, 255, 0.85);
+}
+
+.action-dock {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  width: min(440px, calc(100vw - 24px));
+  height: 54px;
+  display: flex;
+  gap: 8px;
+  z-index: 15;
+  pointer-events: auto;
+  direction: rtl;
+}
+.dock-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 14px;
+  background: rgba(14, 12, 34, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(8px);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 800;
+  transition: transform 0.1s, filter 0.12s, border-color 0.12s;
+}
+.dock-btn:active { transform: scale(0.95); filter: brightness(1.25); }
+.dock-brake {
+  flex: 1.35;
+  border-color: rgba(255, 95, 86, 0.65);
+  background: rgba(64, 16, 24, 0.82);
+}
+.dock-nitro {
+  border-color: rgba(92, 246, 255, 0.65);
+  background: rgba(12, 42, 62, 0.82);
+}
+.dock-ability {
+  border-color: rgba(255, 215, 106, 0.65);
+  background: rgba(54, 40, 12, 0.82);
+}
+
 /* ---------- Mobile & Responsive HUD ---------- */
 @media (pointer: coarse), (max-width: 820px) {
   .boost-title kbd,
@@ -664,26 +726,41 @@ body.wreck-cam #letterboxBot { height: 7.5vh; }
     padding: 6px 10px;
   }
   #minimap {
-    width: 98px;
-    right: 12px;
-    bottom: 96px;
+    width: 92px;
+    height: 92px;
+    top: 126px;
+    left: 12px;
+    right: auto;
+    bottom: auto;
   }
-  .hud-boost {
+  .action-dock {
+    position: fixed;
+    left: 12px;
     right: 12px;
     bottom: 12px;
-    width: 46vw;
-    max-width: 190px;
+    transform: none;
+    width: auto;
+    height: 54px;
+    display: flex;
+    gap: 8px;
+    z-index: 15;
   }
   .hud-speed {
     left: 12px;
-    bottom: 12px;
-    width: 42vw;
-    max-width: 170px;
+    bottom: 76px;
+    width: 40vw;
+    max-width: 150px;
   }
   .hud-hp-wrap {
     left: 12px;
-    bottom: 96px;
-    width: 42vw;
+    bottom: 146px;
+    width: 40vw;
+    max-width: 150px;
+  }
+  .hud-boost {
+    right: 12px;
+    bottom: 76px;
+    width: 44vw;
     max-width: 170px;
   }
 }

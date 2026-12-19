@@ -107,6 +107,12 @@ export class GameApp {
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && (this.state === 'playing' || this.state === 'paused')) {
         this.setPaused(this.state === 'playing');
+      } else if (e.code === 'KeyC' && this.state === 'playing') {
+        this.cameraRig.cycleMode?.();
+      } else if (e.code === 'KeyM') {
+        const muted = this.audio.toggleMute?.();
+        const btn = document.getElementById('btnSound');
+        if (btn) btn.textContent = muted ? '🔇' : '🔊';
       }
     });
   }
@@ -402,6 +408,30 @@ export class GameApp {
               document.body.classList.add('wreck-cam');
               setTimeout(() => document.body.classList.remove('wreck-cam'), 1100);
             }
+          }
+        }
+      }
+    }
+
+    // Auto-respawn in non-elimination modes
+    if (this.modes.modeId !== 'last_car_standing') {
+      for (const e of this.entities) {
+        if (e.alive) continue;
+        if (typeof e.respawnTimer !== 'number' || e.respawnTimer <= 0) {
+          e.respawnTimer = 2.5;
+          if (e.isLocal) {
+            this.ui.showCombo('💥 منهدم شدی! بازگشت...');
+          }
+        } else {
+          e.respawnTimer -= clampedDt;
+          if (e.respawnTimer <= 0) {
+            e.respawnTimer = 0;
+            e.alive = true;
+            e.hp = e.maxHp || 100;
+            e.vx = 0;
+            e.vz = 0;
+            e.speed = 0;
+            e.spawnShield = 2.0;
           }
         }
       }

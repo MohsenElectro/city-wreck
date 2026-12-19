@@ -122,6 +122,11 @@ export class UIManager {
           <button class="btn" id="btnJoinCode" style="height:34px;padding:0 14px">ورود به اتاق</button>
         </div>
 
+        <div style="margin-top:10px;font-size:11px;color:var(--muted);line-height:1.7;border-top:1px solid var(--panel-border);padding-top:8px">
+          <div>📱 موبایل: حرکت خودکار • لمس چپ/راست: فرمان • دکمه‌های پایین: ترمز، دریفت، نیترو، قدرت</div>
+          <div>💻 سیستم: حرکت خودکار • <kbd>A/D</kbd> یا <kbd>←/→</kbd>: فرمان • <kbd>S/↓</kbd>: ترمز • <kbd>Shift</kbd>: دریفت • <kbd>Space</kbd>: نیترو • <kbd>E</kbd>: قدرت</div>
+        </div>
+
         ${statusText ? `<div class="status-line">${statusText}</div>` : ''}
       </div>
     `);

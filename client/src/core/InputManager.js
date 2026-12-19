@@ -1,7 +1,5 @@
 /**
- * Unified keyboard and buttonless mobile touch input manager.
- * Touch devices steer via left/right screen halves, activate nitro with 2 fingers,
- * and trigger special ability via double-tap or tapping #hudAbility.
+ * Unified keyboard, auto-drive, edge-steering touch, and #actionDock input manager.
  */
 export class InputManager {
   /**
@@ -9,8 +7,15 @@ export class InputManager {
    */
   constructor(domRoot = document.body) {
     this.domRoot = !domRoot || domRoot === document ? document.body : domRoot;
+    this.autoDrive = true;
     this._keys = new Set();
     this._abilityQueued = false;
+
+    this._dockState = {
+      brake: false,
+      nitro: false,
+      handbrake: false,
+    };
 
     this._isTouch =
       typeof window !== 'undefined' &&
@@ -25,11 +30,15 @@ export class InputManager {
     this._onBlur = () => {
       this._keys.clear();
       this._activeTouches.clear();
+      this._dockState.brake = false;
+      this._dockState.nitro = false;
+      this._dockState.handbrake = false;
     };
     this._onPointerDown = this._handlePointerDown.bind(this);
     this._onPointerMove = this._handlePointerMove.bind(this);
     this._onPointerUp = this._handlePointerUp.bind(this);
-    this._onAbilityClick = () => {
+    this._onAbilityClick = (e) => {
+      e.stopPropagation();
       this._abilityQueued = true;
     };
 
@@ -41,17 +50,66 @@ export class InputManager {
     window.addEventListener('pointerup', this._onPointerUp, { passive: true });
     window.addEventListener('pointercancel', this._onPointerUp, { passive: true });
 
-    const abilityHud = typeof document !== 'undefined' ? document.getElementById('hudAbility') : null;
-    if (abilityHud) {
-      abilityHud.addEventListener('pointerdown', this._onAbilityClick);
-      this._abilityHud = abilityHud;
-    }
+    if (typeof document !== 'undefined') {
+      this._steerLeftHint = document.getElementById('steerLeftHint');
+      this._steerRightHint = document.getElementById('steerRightHint');
 
-    // Hide any legacy button-based touch controls container if present.
-    const legacy = typeof document !== 'undefined' ? document.getElementById('touchControls') : null;
-    if (legacy) {
-      legacy.style.display = 'none';
+      const abilityHud = document.getElementById('hudAbility');
+      if (abilityHud) {
+        abilityHud.addEventListener('pointerdown', this._onAbilityClick);
+        this._abilityHud = abilityHud;
+      }
+
+      this._bindActionDock();
+
+      // Hide any legacy button-based touch controls container if present.
+      const legacy = document.getElementById('touchControls');
+      if (legacy) {
+        legacy.style.display = 'none';
+      }
     }
+  }
+
+  /**
+   * Bind #actionDock [data-act] buttons for both touch and mouse input.
+   */
+  _bindActionDock() {
+    const dock = document.getElementById('actionDock');
+    if (!dock) return;
+    this._dockCleanups = [];
+    const buttons = dock.querySelectorAll('[data-act]');
+    buttons.forEach((btn) => {
+      const act = btn.getAttribute('data-act');
+      const setDown = (down) => {
+        if (act === 'ability') {
+          if (down) this._abilityQueued = true;
+        } else if (act in this._dockState) {
+          this._dockState[act] = down;
+        }
+        btn.classList.toggle('active', down);
+      };
+
+      const onDown = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setDown(true);
+      };
+      const onUp = (e) => {
+        e.stopPropagation();
+        setDown(false);
+      };
+
+      btn.addEventListener('pointerdown', onDown);
+      btn.addEventListener('pointerup', onUp);
+      btn.addEventListener('pointercancel', onUp);
+      btn.addEventListener('pointerleave', onUp);
+      this._dockCleanups.push(() => {
+        btn.removeEventListener('pointerdown', onDown);
+        btn.removeEventListener('pointerup', onUp);
+        btn.removeEventListener('pointercancel', onUp);
+        btn.removeEventListener('pointerleave', onUp);
+      });
+    });
   }
 
   /**
@@ -70,16 +128,25 @@ export class InputManager {
 
     const touchNitro = this._activeTouches.size >= 2;
 
-    const up = this._keys.has('KeyW') || this._keys.has('ArrowUp');
-    const down = this._keys.has('KeyS') || this._keys.has('ArrowDown');
+    const down = this._keys.has('KeyS') || this._keys.has('ArrowDown') || this._dockState.brake;
     const left = this._keys.has('KeyA') || this._keys.has('ArrowLeft') || touchLeft;
     const right = this._keys.has('KeyD') || this._keys.has('ArrowRight') || touchRight;
-    const handbrake = this._keys.has('ShiftLeft') || this._keys.has('ShiftRight');
-    const nitro = this._keys.has('Space') || touchNitro;
+    const handbrake =
+      this._keys.has('ShiftLeft') || this._keys.has('ShiftRight') || this._dockState.handbrake;
+    const nitro = this._keys.has('Space') || touchNitro || this._dockState.nitro;
+
+    if (this._steerLeftHint) {
+      this._steerLeftHint.classList.toggle('is-steering', left && !right);
+    }
+    if (this._steerRightHint) {
+      this._steerRightHint.classList.toggle('is-steering', right && !left);
+    }
+
+    const throttle = down ? -1 : this.autoDrive || this._keys.has('KeyW') || this._keys.has('ArrowUp') ? 1 : 0;
 
     return {
-      throttle: (up ? 1 : 0) - (down ? 1 : 0),
-      forward: up ? 1 : 0,
+      throttle,
+      forward: throttle > 0 ? 1 : 0,
       brake: down ? 1 : 0,
       steer: (left ? 1 : 0) - (right ? 1 : 0),
       handbrake,
@@ -101,12 +168,10 @@ export class InputManager {
   }
 
   /**
-   * No-op kept for API compatibility; touch steering is buttonless.
+   * No-op kept for API compatibility.
    * @param {boolean} _visible
    */
-  setTouchVisible(_visible) {
-    // Buttonless touch controls never display an on-screen button overlay.
-  }
+  setTouchVisible(_visible) {}
 
   /**
    * @param {KeyboardEvent} e
@@ -145,7 +210,9 @@ export class InputManager {
     if (
       target &&
       typeof target.closest === 'function' &&
-      (target.closest('#overlay.show') || target.closest('button, input, select, a, label'))
+      (target.closest('#actionDock') ||
+        target.closest('#overlay.show') ||
+        target.closest('button, input, select, a, label'))
     ) {
       return;
     }
@@ -191,6 +258,9 @@ export class InputManager {
     window.removeEventListener('pointercancel', this._onPointerUp);
     if (this._abilityHud) {
       this._abilityHud.removeEventListener('pointerdown', this._onAbilityClick);
+    }
+    if (this._dockCleanups) {
+      for (const fn of this._dockCleanups) fn();
     }
   }
 }
