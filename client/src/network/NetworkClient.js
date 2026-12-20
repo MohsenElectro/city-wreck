@@ -113,7 +113,7 @@ export class NetworkClient {
     this.reconnectAttempts = 0;
     this.reconnectTimer = null;
     this.listeners = new Map();
-    this.interpolator = new EntityInterpolator(100);
+    this.interpolator = new EntityInterpolator(140);
     this.roomCode = null;
     this.playerId = null;
     this.isHost = false;

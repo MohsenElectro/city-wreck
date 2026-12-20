@@ -86,30 +86,38 @@ export class MinimapRadar {
       ctx.fill();
     }
 
-    // Rivals (up to 100)
+    // Rivals (up to 100) with crisp outline
     const count = Math.min(100, rivals.length);
     for (let i = 0; i < count; i++) {
       const rv = rivals[i];
       if (!rv || !rv.alive) continue;
       const p = this._toCanvas(rv.x, rv.z, s);
-      ctx.fillStyle = '#ff4d8d';
-      ctx.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, rv.isBot ? 2.4 : 3.4, 0, Math.PI * 2);
+      ctx.fillStyle = rv.isBot ? '#ff9f43' : '#ff4d8d';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.65)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
     }
 
-    // Local player arrow
+    // Local player arrow with white border for instant readability
     if (player) {
       const pp = this._toCanvas(player.x, player.z, s);
       ctx.save();
       ctx.translate(pp.x, pp.y);
       ctx.rotate(Math.PI - (player.rotY ?? player.yaw ?? 0));
       ctx.fillStyle = '#5cf6ff';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.moveTo(0, -5);
-      ctx.lineTo(4, 4);
+      ctx.moveTo(0, -6);
+      ctx.lineTo(4.5, 4.5);
       ctx.lineTo(0, 2);
-      ctx.lineTo(-4, 4);
+      ctx.lineTo(-4.5, 4.5);
       ctx.closePath();
       ctx.fill();
+      ctx.stroke();
       ctx.restore();
     }
   }
