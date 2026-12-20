@@ -75,7 +75,44 @@ export class GameApp {
 
     this._bindHudButtons();
     this._bindNetworkEvents();
+    this._bindMobileBackButton();
     this._initWorld();
+  }
+
+  _bindMobileBackButton() {
+    if (typeof window === 'undefined' || !window.history?.pushState) return;
+    this._lastBackAt = 0;
+    try {
+      window.history.pushState({ cityWreck: true }, '', window.location.href);
+    } catch { /* ignore */ }
+    window.addEventListener('popstate', () => {
+      if (this.state === 'playing') {
+        this.pauseGame?.();
+        window.history.pushState({ cityWreck: true }, '', window.location.href);
+        return;
+      }
+      if (this.state === 'paused') {
+        this.resumeGame?.();
+        window.history.pushState({ cityWreck: true }, '', window.location.href);
+        return;
+      }
+      if (this.state === 'waiting' || this.state === 'results' || this.state === 'garage') {
+        if (this.isOnline) this.network.disconnect();
+        this.isOnline = false;
+        this.state = 'lobby';
+        this.ui.showLobby();
+        window.history.pushState({ cityWreck: true }, '', window.location.href);
+        return;
+      }
+      const now = Date.now();
+      if (now - this._lastBackAt < 2200) {
+        return; // Allow exit on second quick back press
+      }
+      this._lastBackAt = now;
+      const status = document.getElementById('lobbyStatus');
+      if (status) status.textContent = 'برای خروج از بازی، دوباره دکمه بازگشت را بزنید.';
+      window.history.pushState({ cityWreck: true }, '', window.location.href);
+    });
   }
 
   _initWorld() {
