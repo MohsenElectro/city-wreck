@@ -82,8 +82,16 @@ export class InputManager {
       const act = btn.getAttribute('data-act');
       const setDown = (down) => {
         if (act === 'ability') {
-          if (down) this._abilityQueued = true;
+          if (down) {
+            this._abilityQueued = true;
+            if (this._isTouch && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+              navigator.vibrate(25);
+            }
+          }
         } else if (act in this._dockState) {
+          if (down && !this._dockState[act] && act === 'nitro' && this._isTouch && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+            navigator.vibrate(15);
+          }
           this._dockState[act] = down;
         }
         btn.classList.toggle('active', down);
