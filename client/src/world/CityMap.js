@@ -277,6 +277,29 @@ export class CityMap {
           }
         }
 
+        // Maze-style partial road divider walls (keeps spawn center clear and leaves navigable lanes)
+        const nearCenter = Math.abs(gx - 4.5) <= 1.2 && Math.abs(gz - 4.5) <= 1.2;
+        if (!nearCenter && rng() < 0.32) {
+          const horizontal = rng() < 0.5;
+          const wallLen = 22;
+          const wallThick = 6;
+          const wallH = 8 + rng() * 14;
+          const wx = horizontal ? cx + (rng() - 0.5) * 40 : cx + blockSize * 0.5 + roadWidth * 0.5;
+          const wz = horizontal ? cz + blockSize * 0.5 + roadWidth * 0.5 : cz + (rng() - 0.5) * 40;
+          const sx = horizontal ? wallThick : wallLen;
+          const sz = horizontal ? wallLen : wallThick;
+          buildingTransforms.push({ x: wx, y: wallH * 0.5, z: wz, sx, sy: wallH, sz });
+          this.buildingAABBs.push({
+            minX: wx - sx * 0.5,
+            maxX: wx + sx * 0.5,
+            minZ: wz - sz * 0.5,
+            maxZ: wz + sz * 0.5,
+            height: wallH,
+          });
+          this.buildings.push({ x: wx, z: wz, halfW: sx * 0.5, halfD: sz * 0.5 });
+          accentTransforms.push({ x: wx, y: wallH + 0.4, z: wz, sx: sx + 0.5, sy: 0.7, sz: sz + 0.5, primary: false });
+        }
+
         // Sparse streetlights at block corners
         if ((gx + gz) % 2 === 0) {
           const corners = [

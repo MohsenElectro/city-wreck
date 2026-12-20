@@ -80,7 +80,8 @@ export class GameApp {
 
   _initWorld() {
     this.themeManager.applyTheme(this.ui.selectedTheme);
-    this.cityMap.build?.();
+    this.cityMap.build?.(Math.floor(Math.random() * 1e9));
+    this.collider?.rebuild?.();
     this.ui.hideBoot();
 
     const params = new URLSearchParams(window.location.search);
