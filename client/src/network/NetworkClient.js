@@ -157,11 +157,17 @@ export class NetworkClient {
   async connect() {
     if (this.connected && this.ws && this.ws.readyState === WebSocket.OPEN) return true;
     if (this.connecting) return false;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     this.manualClose = false;
     this.connecting = true;
     this.url = resolveServerUrl();
 
-    await this.wakeUpServer(4000);
+    this.emit('wakeup', { phase: 'pinging', url: this.url });
+    const awake = await this.wakeUpServer(4000);
+    this.emit('wakeup', { phase: awake ? 'ready' : 'connecting', ok: awake });
 
     return new Promise((resolve) => {
       try {
@@ -234,9 +240,12 @@ export class NetworkClient {
   }
 
   _scheduleReconnect() {
-    if (this.reconnectTimer || this.reconnectAttempts >= 5) return;
+    if (this.reconnectTimer || this.reconnectAttempts >= 6) return;
     this.reconnectAttempts += 1;
-    const delay = Math.min(8000, 1000 * this.reconnectAttempts);
+    const baseDelay = Math.min(12000, 1000 * Math.pow(1.6, this.reconnectAttempts - 1));
+    const jitter = Math.random() * 400;
+    const delay = Math.round(baseDelay + jitter);
+    this.emit('reconnecting', { attempt: this.reconnectAttempts, maxAttempts: 6, delayMs: delay });
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       if (!this.manualClose) this.connect();
