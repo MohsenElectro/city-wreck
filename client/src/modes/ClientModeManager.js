@@ -54,10 +54,10 @@ export class ClientModeManager {
       this.target = { x: opts.target.x, z: opts.target.z, radius: 24 };
     } else {
       const candidates = [
-        { x: roadAt(5), z: roadAt(8) },
-        { x: roadAt(8), z: roadAt(7) },
-        { x: roadAt(2), z: roadAt(8) },
-        { x: roadAt(7), z: roadAt(8) },
+        { x: roadAt(9), z: roadAt(9) },
+        { x: roadAt(1), z: roadAt(9) },
+        { x: roadAt(9), z: roadAt(1) },
+        { x: roadAt(1), z: roadAt(1) },
       ];
       const pick = candidates[Math.floor(Math.random() * candidates.length)];
       this.target = { x: pick.x, z: pick.z, radius: 24 };

@@ -56,7 +56,7 @@ export class ModeController {
       { x: stride * 2, z: -stride * 2, radius: 26 },
       { x: stride * 2, z: stride * 2, radius: 26 },
       { x: -stride * 2, z: stride * 2, radius: 26 },
-      { x: 0, z: 0, radius: 30 },
+      { x: stride * 3, z: stride * 3, radius: 30 },
     ];
     return pts;
   }

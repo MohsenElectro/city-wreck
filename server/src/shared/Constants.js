@@ -81,7 +81,7 @@ export const ROOM_STATES = Object.freeze({
 export const NETWORK_CONFIG = Object.freeze({
   aoiRadius: 280,
   radarIntervalMs: 1000,
-  countdownSeconds: 3,
+  countdownSeconds: 10,
   minCapacity: 2,
   maxCapacity: 100,
   defaultCapacity: 16,

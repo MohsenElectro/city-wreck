@@ -124,7 +124,8 @@ export class GameApp {
     const params = new URLSearchParams(window.location.search);
     const inviteRoom = params.get('room');
     if (inviteRoom) {
-      this.ui.showLobby(`در حال اتصال به اتاق ${inviteRoom}...`);
+      this.state = 'waiting';
+      this.ui.showWaitingRoom(inviteRoom, window.location.href, [], false);
       this.joinOnlineRoom(inviteRoom);
     } else {
       this.ui.showLobby();
