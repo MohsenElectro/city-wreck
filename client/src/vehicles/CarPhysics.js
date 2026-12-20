@@ -413,22 +413,29 @@ export class CarPhysics {
         const bFx = Math.sin(carB.rotY);
         const bFz = Math.cos(carB.rotY);
 
-        // Front alignment: 1.0 means ramming head-on with bullbar
-        const aFrontDot = Math.max(0.15, aFx * nx + aFz * nz);
-        const bFrontDot = Math.max(0.15, -(bFx * nx + bFz * nz));
+        // Front alignment: 1.0 means ramming head-on with bullbar (Wreckfest-style T-bone/head-on scaling)
+        const aFrontDot = Math.max(0.2, aFx * nx + aFz * nz);
+        const bFrontDot = Math.max(0.2, -(bFx * nx + bFz * nz));
 
-        const aRamBonus = carA.abilityActive && carA.abilityType === 'ram_charge' ? 1.85 : 1.0;
-        const bRamBonus = carB.abilityActive && carB.abilityType === 'ram_charge' ? 1.85 : 1.0;
+        const aRamBonus = (carA.abilityActive && carA.abilityType === 'ram_charge' ? 2.0 : 1.0) * (carA.nitroActive ? 1.35 : 1.0);
+        const bRamBonus = (carB.abilityActive && carB.abilityType === 'ram_charge' ? 2.0 : 1.0) * (carB.nitroActive ? 1.35 : 1.0);
 
         const aShieldMult = carA.abilityActive && carA.abilityType === 'shockwave_shield' ? 0.25 : 1.0;
         const bShieldMult = carB.abilityActive && carB.abilityType === 'shockwave_shield' ? 0.25 : 1.0;
 
-        const massRatioA = Math.min(2.2, Math.max(0.55, mB / mA));
-        const massRatioB = Math.min(2.2, Math.max(0.55, mA / mB));
+        const massRatioA = Math.min(2.4, Math.max(0.5, mB / mA));
+        const massRatioB = Math.min(2.4, Math.max(0.5, mA / mB));
 
-        const baseDmg = (relSpeed - MIN_COLLISION_SPEED) * 0.92;
+        const baseDmg = (relSpeed - MIN_COLLISION_SPEED) * 1.25;
         damageToB = baseDmg * aFrontDot * (carA.stats?.ramPower ?? 1.0) * aRamBonus * massRatioB * bShieldMult;
         damageToA = baseDmg * bFrontDot * (carB.stats?.ramPower ?? 1.0) * bRamBonus * massRatioA * aShieldMult;
+
+        // Extra Wreckfest-style spin/knockout kick on heavy side hits
+        if (relSpeed > MIN_COLLISION_SPEED * 2.2) {
+          const spinSign = aFx * nz - aFz * nx >= 0 ? 1 : -1;
+          if (damageToB > 18) carB.rotY += spinSign * Math.min(0.28, damageToB * 0.0045);
+          if (damageToA > 18) carA.rotY -= spinSign * Math.min(0.28, damageToA * 0.0045);
+        }
 
         if (carA.abilityActive && carA.abilityType === 'shockwave_shield') {
           carB.vx += nx * 16;
@@ -441,15 +448,15 @@ export class CarPhysics {
 
         if (carA.alive && carA.hitDmgCooldown <= 0 && carA.spawnShield <= 0) {
           carA.hp = Math.max(0, carA.hp - damageToA);
-          carA.hitFlash = Math.min(1, damageToA / 18);
-          carA.hitDmgCooldown = 0.3;
+          carA.hitFlash = Math.min(1, damageToA / 15);
+          carA.hitDmgCooldown = 0.22;
           carA.lastAttackerId = carB.id;
           if (carA.hp <= 0) carA.alive = false;
         }
         if (carB.alive && carB.hitDmgCooldown <= 0 && carB.spawnShield <= 0) {
           carB.hp = Math.max(0, carB.hp - damageToB);
-          carB.hitFlash = Math.min(1, damageToB / 18);
-          carB.hitDmgCooldown = 0.3;
+          carB.hitFlash = Math.min(1, damageToB / 15);
+          carB.hitDmgCooldown = 0.22;
           carB.lastAttackerId = carA.id;
           if (carB.hp <= 0) carB.alive = false;
         }
