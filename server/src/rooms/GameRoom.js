@@ -229,22 +229,42 @@ export class GameRoom {
     const p = this.players.get(id);
     if (!p || p.isBot || (p.flags & CAR_FLAGS.WRECKED)) return;
 
+    const now = Date.now();
+    // Lightweight rate limit: ignore packets faster than ~40Hz to prevent flood abuse
+    if (p.lastInputAt && now - p.lastInputAt < 20) return;
+
+    const spec = VEHICLE_SPECS[p.vehicleId] || VEHICLE_SPECS.bruiser;
     const oldX = p.x, oldZ = p.z;
     const half = CITY_CONFIG.worldSize / 2;
+    const dt = p.lastInputAt ? Math.min(1.0, Math.max(0.016, (now - p.lastInputAt) / 1000)) : 0.1;
+    const maxStepDist = spec.maxSpeed * 1.9 * dt + 6; // generous allowance for jitter/nitro/knockback
+
+    let nextX = p.x;
+    let nextZ = p.z;
     if (typeof data.x === 'number' && Number.isFinite(data.x)) {
-      p.x = clamp(data.x, -half, half);
-    }
-    if (typeof data.y === 'number' && Number.isFinite(data.y)) {
-      p.y = clamp(data.y, -20, 80);
+      nextX = clamp(data.x, -half, half);
     }
     if (typeof data.z === 'number' && Number.isFinite(data.z)) {
-      p.z = clamp(data.z, -half, half);
+      nextZ = clamp(data.z, -half, half);
+    }
+    // Reject impossible single-frame teleports
+    const stepDist = Math.hypot(nextX - oldX, nextZ - oldZ);
+    if (this.state !== ROOM_STATES.ACTIVE || stepDist <= maxStepDist) {
+      p.x = nextX;
+      p.z = nextZ;
+    } else {
+      const scale = maxStepDist / stepDist;
+      p.x = clamp(oldX + (nextX - oldX) * scale, -half, half);
+      p.z = clamp(oldZ + (nextZ - oldZ) * scale, -half, half);
+    }
+
+    if (typeof data.y === 'number' && Number.isFinite(data.y)) {
+      p.y = clamp(data.y, -20, 80);
     }
     if (typeof data.rotY === 'number' && Number.isFinite(data.rotY)) {
       p.rotY = data.rotY;
     }
     if (typeof data.speed === 'number' && Number.isFinite(data.speed)) {
-      const spec = VEHICLE_SPECS[p.vehicleId] || VEHICLE_SPECS.bruiser;
       p.speed = clamp(data.speed, -spec.maxSpeed * 0.6, spec.maxSpeed * 1.65);
     }
     if (typeof data.flags === 'number' && Number.isFinite(data.flags)) {
@@ -252,9 +272,7 @@ export class GameRoom {
       const serverWrecked = p.flags & CAR_FLAGS.WRECKED;
       p.flags = (data.flags & ~CAR_FLAGS.WRECKED) | serverWrecked;
     }
-    const now = Date.now();
     if (this.state === ROOM_STATES.ACTIVE && p.combo) {
-      const dt = (now - p.lastInputAt) / 1000;
       const dx = p.x - oldX, dz = p.z - oldZ;
       const side = Math.abs(dx * Math.cos(p.rotY) - dz * Math.sin(p.rotY));
       const valid = dt > 0 && dt < 0.25 && (p.flags & CAR_FLAGS.DRIFTING)
