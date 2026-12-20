@@ -63,3 +63,30 @@ export function toHealthUrl(wsUrl) {
     .replace(/^ws:\/\//i, 'http://')
     .replace(/\/+$/, '') + '/health';
 }
+
+/**
+ * Reads an optional room invite code from the ?room= URL query parameter.
+ * @returns {string|null}
+ */
+export function getInitialRoomCode() {
+  try {
+    const code = new URLSearchParams(window.location.search).get('room');
+    if (!code) return null;
+    const clean = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+    return clean.length >= 3 ? clean : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Builds a shareable invite link for a multiplayer room code.
+ * @param {string} roomCode
+ * @returns {string}
+ */
+export function buildInviteUrl(roomCode) {
+  const clean = String(roomCode || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+  const url = new URL(window.location.href);
+  url.searchParams.set('room', clean);
+  return url.toString();
+}
