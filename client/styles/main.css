@@ -195,7 +195,7 @@ body.wreck-cam #letterboxBot { height: 0vh; display: none; }
   transform: translate(-50%, -50%);
   font: italic 900 clamp(70px, 12vw, 170px)/1 Arial, sans-serif;
   pointer-events: none;
-  z-index: 8;
+  z-index: 100;
   opacity: 0;
   color: transparent;
   background: linear-gradient(180deg, #fff, #ffe27a 45%, #ff4d8d);
