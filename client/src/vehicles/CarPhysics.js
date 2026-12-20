@@ -320,7 +320,8 @@ export class CarPhysics {
       if (car.wallDmgCooldown <= 0 && car.spawnShield <= 0 && col.impactSpeed > 22) {
         const wallDmg = (col.impactSpeed - 22) * 0.28;
         const shieldMult = car.abilityActive && car.abilityType === 'shockwave_shield' ? 0.25 : 1.0;
-        car.hp = Math.max(0, car.hp - wallDmg * shieldMult);
+        const classWallMult = car.carId === 'juggernaut' ? 0.7 : car.carId === 'bruiser' ? 0.85 : 1.0;
+        car.hp = Math.max(0, car.hp - wallDmg * shieldMult * classWallMult);
         car.hitFlash = Math.min(1, car.hitFlash + 0.5);
         car.wallDmgCooldown = 0.45;
         if (car.hp <= 0) car.alive = false;

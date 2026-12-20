@@ -408,12 +408,17 @@ export class VehicleRenderer {
         body.position.y = compression / wheels.length * 0.5 - (car.brakeDive || 0) * 0.035;
       }
 
-      // Hit flash tint & subtle arcade impact squash
+      // Hit flash tint, critical damage ember pulse & subtle arcade impact squash
       if (car.alive && car.hitFlash > 0.05) {
         ud.bodyMat.emissive.setHex(0xff5500);
         ud.bodyMat.emissiveIntensity = car.hitFlash * 0.9;
         const squash = 1 + car.hitFlash * 0.035;
         body.scale.set(squash, 1 - car.hitFlash * 0.025, squash);
+      } else if (car.alive && hpRatio < 0.25) {
+        // Critical HP visual warning: subtle pulsing red/orange engine glow
+        ud.bodyMat.emissive.setHex(0xff2a00);
+        ud.bodyMat.emissiveIntensity = 0.14 + Math.sin(performance.now() * 0.015) * 0.1;
+        body.scale.set(1, 1, 1);
       } else {
         ud.bodyMat.emissiveIntensity = 0;
         body.scale.set(1, 1, 1);
