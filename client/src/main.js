@@ -187,6 +187,14 @@ export class GameApp {
     this.network.on('match_start', (msg) => {
       this.ui.showCountdown(null);
       this.isOnline = true;
+      // Rebuild city using a deterministic seed derived from roomCode so all online players share the exact same maze
+      const code = String(this.network.roomCode || 'CITY');
+      let seed = 42;
+      for (let i = 0; i < code.length; i++) {
+        seed = (Math.imul(seed, 31) + code.charCodeAt(i)) >>> 0;
+      }
+      this.cityMap.build?.(seed);
+      this.collider?.rebuild?.();
       this._beginMatch(msg.mode || this.ui.selectedMode, msg.theme || this.ui.selectedTheme, 0, msg.target, msg);
     });
     this.network.on('damage_event', (msg) => {
@@ -600,6 +608,12 @@ export class GameApp {
     // Mode update
     const finished = this.modes.finished;
     const modeRes = this.modes.update(clampedDt, this.entities);
+    if (this.isOnline && p && p.finishRank && this._sentFinishFor !== p) {
+      this._sentFinishFor = p;
+      this.network.sendInputState(p);
+      this.network.sendReachObjective();
+      this.ui.showCombo(`🏁 جایگاه #${p.finishRank}!`);
+    }
     if (this.isOnline && !finished && modeRes.reason === 'destination') {
       this.network.sendInputState(p);
       this.network.sendReachObjective();
