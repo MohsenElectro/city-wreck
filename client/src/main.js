@@ -193,10 +193,15 @@ export class GameApp {
 
   async createOnlineRoom(settings) {
     this.audio.unlock();
-    this.ui.showLobby('در حال اتصال به سرور...');
+    const statusEl = document.getElementById('lobbyStatus');
+    const setStatus = (txt) => {
+      if (statusEl) statusEl.textContent = txt;
+      else this.ui.showLobby(txt);
+    };
+    setStatus('در حال اتصال به سرور آنلاین...');
     const ok = await this.network.connect();
     if (!ok) {
-      this.ui.showLobby('اتصال به سرور برقرار نشد. می‌توانید آفلاین با بات بازی کنید.');
+      this.ui.showLobby('اتصال به سرور برقرار نشد (ممکن است سرور Render در حال بیدار شدن باشد). چند ثانیه صبر کنید یا آفلاین بازی کنید.');
       return;
     }
     this.network.createRoom(settings, this.profile.toPlayerInfo());
