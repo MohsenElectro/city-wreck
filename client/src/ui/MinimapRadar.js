@@ -101,7 +101,7 @@ export class MinimapRadar {
       const pp = this._toCanvas(player.x, player.z, s);
       ctx.save();
       ctx.translate(pp.x, pp.y);
-      ctx.rotate(-(player.yaw || 0));
+      ctx.rotate(Math.PI - (player.rotY ?? player.yaw ?? 0));
       ctx.fillStyle = '#5cf6ff';
       ctx.beginPath();
       ctx.moveTo(0, -5);

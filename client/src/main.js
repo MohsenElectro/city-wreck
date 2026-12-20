@@ -496,12 +496,67 @@ export class GameApp {
     if (p) p.score += bonus;
     if (this.combo.multiplier > before) this.ui.showCombo('DRIFT ×' + this.combo.multiplier);
 
-    // Network sync
+    // Network sync (send local state + apply interpolated remote players)
     if (this.isOnline && p) {
       this.netSendAcc += clampedDt;
       if (this.netSendAcc >= 0.05) {
         this.netSendAcc = 0;
         this.network.sendInputState(p);
+      }
+
+      const nowMs = performance.now();
+      const myNetId = this.network.playerId || p.id;
+      const seenRemote = new Set();
+      for (const remoteId of this.network.interpolator.buffers.keys()) {
+        if (remoteId === myNetId || remoteId === p.id) continue;
+        const snap = this.network.interpolator.sample(remoteId, nowMs);
+        if (!snap) continue;
+        seenRemote.add(remoteId);
+        let remote = this.entities.find((e) => e.id === remoteId);
+        if (!remote) {
+          remote = {
+            id: remoteId,
+            name: snap.name || remoteId,
+            carId: snap.vehicleId || snap.carId || 'bruiser',
+            vehicleId: snap.vehicleId || snap.carId || 'bruiser',
+            color: snap.color || 0xff4d8d,
+            isLocal: false,
+            isRemote: true,
+            isBot: false,
+            alive: snap.alive !== false,
+            x: snap.x || 0,
+            y: snap.y || 0,
+            z: snap.z || 0,
+            rotY: snap.rotY ?? snap.yaw ?? 0,
+            yaw: snap.rotY ?? snap.yaw ?? 0,
+            speed: snap.speed || 0,
+            hp: snap.hp ?? 100,
+            maxHp: snap.maxHp ?? 100,
+            score: snap.score || 0,
+            kills: snap.kills || snap.takedowns || 0,
+            drifting: Boolean((snap.flags || 0) & 2),
+            nitroActive: Boolean((snap.flags || 0) & 1),
+          };
+          this.entities.push(remote);
+        } else {
+          remote.x = snap.x ?? remote.x;
+          remote.y = snap.y ?? remote.y;
+          remote.z = snap.z ?? remote.z;
+          remote.rotY = snap.rotY ?? snap.yaw ?? remote.rotY;
+          remote.yaw = remote.rotY;
+          remote.speed = snap.speed ?? remote.speed;
+          remote.hp = snap.hp ?? remote.hp;
+          remote.maxHp = snap.maxHp ?? remote.maxHp;
+          remote.score = snap.score ?? remote.score;
+          remote.kills = snap.kills ?? snap.takedowns ?? remote.kills;
+          remote.alive = snap.alive !== false && (snap.hp ?? 1) > 0;
+          remote.drifting = Boolean((snap.flags || 0) & 2);
+          remote.nitroActive = Boolean((snap.flags || 0) & 1);
+        }
+      }
+      // Remove disconnected remote entities
+      if (this.entities.length > 1) {
+        this.entities = this.entities.filter((e) => e.isLocal || !e.isRemote || seenRemote.has(e.id));
       }
     }
 
