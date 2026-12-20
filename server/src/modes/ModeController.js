@@ -22,6 +22,9 @@ export class ModeController {
     // Checkpoints / Finish line for racing modes
     this.checkpoints = this._generateCheckpoints();
     this.finishPoint = this.checkpoints[this.checkpoints.length - 1];
+    this.finishOrder = [];
+    this._finishedSet = new Set();
+    this.firstFinisherId = null;
   }
 
   /**
@@ -37,6 +40,9 @@ export class ModeController {
     this.zoneRadius = this.halfWorld * 0.98;
     this.checkpoints = this._generateCheckpoints();
     this.finishPoint = this.checkpoints[this.checkpoints.length - 1];
+    this.finishOrder = [];
+    this._finishedSet = new Set();
+    this.firstFinisherId = null;
   }
 
   /**
@@ -120,11 +126,23 @@ export class ModeController {
     }
 
     if (this.mode === GAME_MODES.POINT_TO_POINT) {
+      if (this._finishedSet.has(player.id)) {
+        return { accepted: false, won: false, checkpointIdx: player.checkpointIdx };
+      }
       const dx = player.x - this.finishPoint.x;
       const dz = player.z - this.finishPoint.z;
       if (dx * dx + dz * dz <= (this.finishPoint.radius + 18) ** 2) {
-        player.score += 1000;
-        return { accepted: true, won: true, checkpointIdx: this.checkpoints.length };
+        this._finishedSet.add(player.id);
+        const rank = this.finishOrder.length + 1;
+        const bonuses = [1000, 700, 500, 350, 250, 150];
+        player.score += bonuses[rank - 1] ?? 100;
+        this.finishOrder.push({ id: player.id, rank, time: this.elapsedSec });
+        if (rank === 1) {
+          this.firstFinisherId = player.id;
+          // Give remaining racers 20 seconds to cross the finish line
+          this.durationSec = Math.min(this.durationSec, this.elapsedSec + 20);
+        }
+        return { accepted: true, won: false, rank, checkpointIdx: this.checkpoints.length };
       }
       return { accepted: false, won: false, checkpointIdx: player.checkpointIdx };
     }

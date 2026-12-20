@@ -11,6 +11,9 @@ export class ClientModeManager {
     this.roundTime = CITY_CONFIG.defaultRoundTime;
     this.finished = false;
     this.winnerId = null;
+    this.finishOrder = [];
+    this._finishedSet = new Set();
+    this.graceCountdown = null;
 
     // Destination / checkpoint target
     this.target = { x: 0, z: -260, radius: 18 };
@@ -39,6 +42,9 @@ export class ClientModeManager {
     this.roundTime = opts.roundTime || (this.modeId === 'checkpoint_chaos' ? 120 : 150);
     this.finished = false;
     this.winnerId = null;
+    this.finishOrder = [];
+    this._finishedSet = new Set();
+    this.graceCountdown = null;
     this.checkpointIndex = 0;
 
     const half = CITY_CONFIG.worldHalfSize - 60;
@@ -107,12 +113,29 @@ export class ClientModeManager {
     }
 
     if (this.modeId === 'point_to_point') {
+      const placementBonuses = [1000, 700, 500, 350, 250, 150];
       for (const e of entities) {
-        if (!e.alive) continue;
+        if (!e.alive || this._finishedSet.has(e.id)) continue;
         if (Math.hypot(e.x - this.target.x, e.z - this.target.z) <= this.target.radius) {
+          this._finishedSet.add(e.id);
+          const rank = this.finishOrder.length + 1;
+          const bonus = placementBonuses[rank - 1] ?? 100;
+          e.score = (e.score || 0) + bonus;
+          e.finishRank = rank;
+          e.finishTime = this.elapsed;
+          this.finishOrder.push({ id: e.id, rank, time: this.elapsed });
+          if (rank === 1) {
+            this.winnerId = e.id;
+            this.graceCountdown = 20;
+            this.roundTime = Math.min(this.roundTime, this.elapsed + this.graceCountdown);
+          }
+        }
+      }
+      if (this.finishOrder.length > 0) {
+        const aliveUnfinished = entities.filter((e) => e.alive && !this._finishedSet.has(e.id));
+        if (aliveUnfinished.length === 0) {
           this.finished = true;
-          this.winnerId = e.id;
-          return { ended: true, winnerId: e.id, reason: 'destination', checkpointHit: null };
+          return { ended: true, winnerId: this.winnerId, reason: 'destination', checkpointHit: null, finishOrder: this.finishOrder };
         }
       }
     } else if (this.modeId === 'checkpoint_chaos') {
@@ -141,8 +164,8 @@ export class ClientModeManager {
     if (this.elapsed >= this.roundTime) {
       const sorted = [...entities].sort((a, b) => (b.score || 0) - (a.score || 0));
       this.finished = true;
-      this.winnerId = sorted[0]?.id || null;
-      return { ended: true, winnerId: this.winnerId, reason: 'time_up', checkpointHit };
+      this.winnerId = this.winnerId || sorted[0]?.id || null;
+      return { ended: true, winnerId: this.winnerId, reason: this.finishOrder.length > 0 ? 'destination' : 'time_up', checkpointHit, finishOrder: this.finishOrder };
     }
 
     return { ended: false, winnerId: null, reason: null, checkpointHit };
