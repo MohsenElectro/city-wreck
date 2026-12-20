@@ -193,8 +193,8 @@ export class NetworkClient {
             this.roomCode = msg.room?.code || msg.code || this.roomCode;
             this.playerId = msg.playerId || this.playerId;
             this.isHost = msg.room ? msg.room.hostId === this.playerId : !!msg.isHost;
-          } else if (msg.type === 'world_snapshot' && Array.isArray(msg.entities || msg.players)) {
-            const rows = msg.entities || msg.players;
+          } else if (msg.type === 'world_snapshot' && Array.isArray(msg.cars || msg.entities || msg.players)) {
+            const rows = msg.cars || msg.entities || msg.players;
             const active = new Set();
             const now = performance.now();
             for (const row of rows) {
