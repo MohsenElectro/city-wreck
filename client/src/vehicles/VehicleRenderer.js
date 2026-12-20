@@ -436,6 +436,15 @@ export class VehicleRenderer {
         }
       }
 
+      // Dynamic brake/drift taillights
+      if (ud.lamps && ud.lamps.length > 0) {
+        const braking = car.alive && ((car.brakeDive || 0) > 0.12 || car.drifting);
+        const lampScale = braking ? 1.22 : 1.0;
+        for (let i = 0; i < ud.lamps.length; i++) {
+          ud.lamps[i].scale.set(lampScale, lampScale, 1);
+        }
+      }
+
       // Shockwave shield & spawnShield visual aura
       if (ud.shield) {
         const isAbilityShield = car.alive && car.abilityActive && car.abilityType === 'shockwave_shield';
