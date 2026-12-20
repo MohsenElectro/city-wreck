@@ -408,31 +408,42 @@ export class VehicleRenderer {
         body.position.y = compression / wheels.length * 0.5 - (car.brakeDive || 0) * 0.035;
       }
 
-      // Hit flash tint
+      // Hit flash tint & subtle arcade impact squash
       if (car.alive && car.hitFlash > 0.05) {
         ud.bodyMat.emissive.setHex(0xff5500);
         ud.bodyMat.emissiveIntensity = car.hitFlash * 0.9;
+        const squash = 1 + car.hitFlash * 0.035;
+        body.scale.set(squash, 1 - car.hitFlash * 0.025, squash);
       } else {
         ud.bodyMat.emissiveIntensity = 0;
+        body.scale.set(1, 1, 1);
       }
 
-      // Nitro flames
+      // Nitro flames (dual-axis flicker for livelier exhaust)
       const showFlame = car.alive && (car.nitroActive || (car.abilityActive && car.abilityType === 'overdrive'));
       for (let i = 0; i < ud.flames.length; i++) {
         const f = ud.flames[i];
         f.visible = showFlame;
         if (showFlame) {
-          const pulse = 0.8 + Math.random() * 0.55;
-          f.scale.set(1, 1, pulse);
+          const pulseZ = 0.8 + Math.random() * 0.65;
+          const pulseXY = 0.9 + Math.random() * 0.25;
+          f.scale.set(pulseXY, pulseXY, pulseZ);
         }
       }
 
-      // Shockwave shield
+      // Shockwave shield & spawnShield visual aura
       if (ud.shield) {
-        const showShield = car.alive && car.abilityActive && car.abilityType === 'shockwave_shield';
+        const isAbilityShield = car.alive && car.abilityActive && car.abilityType === 'shockwave_shield';
+        const isSpawnShield = car.alive && (car.spawnShield || 0) > 0;
+        const showShield = isAbilityShield || isSpawnShield;
         ud.shield.visible = showShield;
         if (showShield) {
-          ud.shield.rotation.y += dt * 3.0;
+          ud.shield.rotation.y += dt * (isAbilityShield ? 3.2 : 1.6);
+          if (ud.shield.material) {
+            ud.shield.material.color.setHex(isAbilityShield ? 0x33ddff : 0xffd166);
+            const pulse = 0.18 + Math.sin(performance.now() * (isSpawnShield ? 0.012 : 0.008)) * 0.1;
+            ud.shield.material.opacity = isSpawnShield && car.spawnShield < 0.8 ? pulse * 0.6 : pulse;
+          }
         }
       }
     }
