@@ -197,7 +197,8 @@ export class CarPhysics {
       accel += stats.nitroPower * 1.15;
     } else {
       car.nitroActive = false;
-      const regenMult = car.grounded && car.drifting && Math.abs(lateralVel) > 4 ? 1.85 : 1.0;
+      const isDrifting = car.grounded && car.drifting && Math.abs(lateralVel) > 4;
+      const regenMult = isDrifting ? (car.carId === 'speedster' ? 2.45 : 1.85) : 1.0;
       car.nitro = Math.min(car.maxNitro, car.nitro + NITRO_REGEN_RATE * regenMult * clampedDt);
     }
 
