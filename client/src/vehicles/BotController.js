@@ -18,6 +18,7 @@ export class BotController {
   constructor(cityMap = null) {
     this.cityMap = cityMap;
     this.stuckTimers = new Map();
+    this.reverseDirs = new Map();
     this.wanderTargets = new Map();
   }
 
@@ -44,15 +45,25 @@ export class BotController {
     this.stuckTimers.set(botCar.id, stuckTime);
 
     if (stuckTime > 1.35) {
-      if (stuckTime > 2.4) this.stuckTimers.set(botCar.id, 0);
+      let revSteer = this.reverseDirs.get(botCar.id);
+      if (revSteer == null) {
+        revSteer = Math.random() < 0.5 ? -1 : 1;
+        this.reverseDirs.set(botCar.id, revSteer);
+      }
+      if (stuckTime > 2.4) {
+        this.stuckTimers.set(botCar.id, 0);
+        this.reverseDirs.delete(botCar.id);
+      }
       return {
         throttle: -0.9,
-        steer: Math.sin(botCar.rotY + Date.now() * 0.002) >= 0 ? 1 : -1,
+        steer: revSteer,
         brake: false,
         handbrake: false,
         nitro: false,
         ability: false,
       };
+    } else if (stuckTime < 0.2) {
+      this.reverseDirs.delete(botCar.id);
     }
 
     // Pick destination: explicit target, nearest rival within ram range, or wander point
@@ -92,23 +103,34 @@ export class BotController {
 
     let desiredAngle = Math.atan2(goalX - botCar.x, goalZ - botCar.z);
 
-    // Lightweight building avoidance via cityMap buildings array
+    // 3-ray building avoidance via cityMap buildings array
     const buildings = this.cityMap?.buildings;
     if (Array.isArray(buildings) && buildings.length > 0) {
-      const fx = Math.sin(botCar.rotY);
-      const fz = Math.cos(botCar.rotY);
-      const probeDist = 11 + botCar.speed * 0.22;
-      const probeX = botCar.x + fx * probeDist;
-      const probeZ = botCar.z + fz * probeDist;
+      const probeDist = 11 + botCar.speed * 0.24;
+      const hitBuilding = (angle) => {
+        const px = botCar.x + Math.sin(angle) * probeDist;
+        const pz = botCar.z + Math.cos(angle) * probeDist;
+        for (let i = 0; i < buildings.length; i++) {
+          const b = buildings[i];
+          const hx = (b.halfW ?? b.w * 0.5 ?? 8) + 4.5;
+          const hz = (b.halfD ?? b.d * 0.5 ?? 8) + 4.5;
+          if (Math.abs(px - b.x) < hx && Math.abs(pz - b.z) < hz) return b;
+        }
+        return null;
+      };
 
-      for (let i = 0; i < buildings.length; i++) {
-        const b = buildings[i];
-        const hx = (b.halfW ?? b.w * 0.5 ?? 8) + 4.5;
-        const hz = (b.halfD ?? b.d * 0.5 ?? 8) + 4.5;
-        if (Math.abs(probeX - b.x) < hx && Math.abs(probeZ - b.z) < hz) {
-          const awayAngle = Math.atan2(botCar.x - b.x, botCar.z - b.z);
-          desiredAngle = awayAngle;
-          break;
+      const centerHit = hitBuilding(botCar.rotY);
+      if (centerHit) {
+        const leftAngle = botCar.rotY + 0.65;
+        const rightAngle = botCar.rotY - 0.65;
+        const leftBlocked = Boolean(hitBuilding(leftAngle));
+        const rightBlocked = Boolean(hitBuilding(rightAngle));
+        if (!leftBlocked && rightBlocked) {
+          desiredAngle = leftAngle;
+        } else if (!rightBlocked && leftBlocked) {
+          desiredAngle = rightAngle;
+        } else {
+          desiredAngle = Math.atan2(botCar.x - centerHit.x, botCar.z - centerHit.z);
         }
       }
     }
