@@ -632,7 +632,7 @@ export class GameApp {
     }
 
     if (!p?.alive) this.audio.stopEngine();
-    if (modeRes.ended && !this.isOnline) {
+    if (modeRes.ended) {
       this.state = 'results';
       const lb = this.modes.getLeaderboard(this.entities);
       const won = modeRes.winnerId === p?.id;
