@@ -23,10 +23,22 @@ export class VehicleRenderer {
     // Shared geometries for low draw-call overhead
     this.wheelGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.38, 12);
     this.wheelGeo.rotateZ(Math.PI / 2);
+    this.rimGeo = new THREE.CylinderGeometry(0.27, 0.27, 0.41, 10);
+    this.rimGeo.rotateZ(Math.PI / 2);
+    this.underglowGeo = new THREE.PlaneGeometry(2.6, 5.1);
+    this.underglowGeo.rotateX(-Math.PI / 2);
     this.flameGeo = new THREE.ConeGeometry(0.24, 1.35, 7);
     this.flameGeo.rotateX(-Math.PI / 2);
 
     this.wheelMat = new THREE.MeshStandardMaterial({ color: 0x16181d, roughness: 0.9, metalness: 0.1 });
+    this.rimMat = new THREE.MeshStandardMaterial({ color: 0xc2d0e0, roughness: 0.22, metalness: 0.88, emissive: 0x1a3048, emissiveIntensity: 0.35 });
+    this.fireMat = new THREE.MeshBasicMaterial({
+      color: 0xff5a1f,
+      transparent: true,
+      opacity: 0.82,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
     this.glassMat = new THREE.MeshStandardMaterial({ color: 0x315576, emissive: 0x102337, roughness: 0.18, metalness: 0.32 });
     this.metalMat = new THREE.MeshStandardMaterial({ color: 0x454b54, roughness: 0.4, metalness: 0.78 });
     this.taillightMat = new THREE.MeshBasicMaterial({ color: 0xff3b52 });
@@ -206,6 +218,24 @@ export class VehicleRenderer {
     flameR.position.x = 0.48;
     bodyGroup.add(flameL, flameR);
 
+    // Neon underglow plane underneath car for crisp street contrast
+    const underglowMat = new THREE.MeshBasicMaterial({
+      color: spec.accentColor,
+      transparent: true,
+      opacity: 0.28,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const underglow = new THREE.Mesh(this.underglowGeo, underglowMat);
+    underglow.position.y = 0.08;
+    group.add(underglow);
+
+    // Engine fire glow mesh (becomes visible when HP < 45%)
+    const fireMesh = new THREE.Mesh(new THREE.ConeGeometry(0.52, 1.2, 7), this.fireMat);
+    fireMesh.position.set(0, 1.25, spec.dimensions.length * 0.22);
+    fireMesh.visible = false;
+    bodyGroup.add(fireMesh);
+
     // Shockwave shield shell (hidden unless active)
     const shieldGeo = new THREE.SphereGeometry(spec.radius * 1.18, 14, 10);
     const shieldMat = new THREE.MeshBasicMaterial({
@@ -226,9 +256,11 @@ export class VehicleRenderer {
       lamps: [tlL, tlR, lightBar],
       damage: 0,
       bodyMat,
-      originalColor: bodyColor,
+      originalColor: new THREE.Color(bodyColor),
       wheels,
       flames: [flameL, flameR],
+      fireMesh,
+      underglow,
       shield,
       carId: spec.id,
       isWrecked: false,
@@ -279,6 +311,8 @@ export class VehicleRenderer {
         ];
     for (const [x, wy, z] of positions) {
       const w = new THREE.Mesh(this.wheelGeo, this.wheelMat);
+      const rim = new THREE.Mesh(this.rimGeo, this.rimMat);
+      w.add(rim);
       w.position.set(x, wy, z);
       w.rotation.order = 'YXZ';
       w.userData = { rest: wy, travel: 0, velocity: 0 };
