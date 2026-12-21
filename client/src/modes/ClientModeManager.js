@@ -197,15 +197,25 @@ export class ClientModeManager {
   getLeaderboard(entities) {
     return [...entities]
       .sort((a, b) => {
+        if (this.winnerId) {
+          if (a.id === this.winnerId) return -1;
+          if (b.id === this.winnerId) return 1;
+        }
         if (this.modeId === 'last_car_standing') {
           if (a.alive !== b.alive) return a.alive ? -1 : 1;
+          const ak = a.kills || 0;
+          const bk = b.kills || 0;
+          if (bk !== ak) return bk - ak;
         }
         if (this.modeId === 'point_to_point') {
+          if (a.alive !== b.alive) return a.alive ? -1 : 1;
           const da = this.getDistanceToTarget(a.x, a.z);
           const db = this.getDistanceToTarget(b.x, b.z);
           return da - db;
         }
-        return (b.score || 0) - (a.score || 0);
+        const ds = (b.score || 0) - (a.score || 0);
+        if (ds !== 0) return ds;
+        return (b.kills || 0) - (a.kills || 0);
       })
       .map((e, i) => ({
         rank: i + 1,
