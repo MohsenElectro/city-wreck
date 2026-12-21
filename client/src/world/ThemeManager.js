@@ -79,9 +79,11 @@ export class ThemeManager {
     this._skyUniforms = {
       uTopColor: { value: new THREE.Color(THEMES.neon_night.skyTop) },
       uHorizonColor: { value: new THREE.Color(THEMES.neon_night.skyHorizon) },
+      uSunColor: { value: new THREE.Color(0xff4fd8) },
+      uSunCore: { value: new THREE.Color(0xfff0a8) },
       uStarStrength: { value: THEMES.neon_night.stars },
     };
-    const skyGeo = new THREE.SphereGeometry(1800, 24, 14);
+    const skyGeo = new THREE.SphereGeometry(1800, 32, 18);
     const skyMat = new THREE.ShaderMaterial({
       uniforms: this._skyUniforms,
       side: THREE.BackSide,
@@ -97,19 +99,39 @@ export class ThemeManager {
       fragmentShader: `
         uniform vec3 uTopColor;
         uniform vec3 uHorizonColor;
+        uniform vec3 uSunColor;
+        uniform vec3 uSunCore;
         uniform float uStarStrength;
         varying vec3 vDir;
         float hash(vec2 p) {
           return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
         }
         void main() {
-          float h = clamp(vDir.y, 0.0, 1.0);
-          vec3 col = mix(uHorizonColor, uTopColor, pow(h, 0.65));
+          vec3 d = normalize(vDir);
+          float h = clamp(d.y, 0.0, 1.0);
+          vec3 col = mix(uHorizonColor, uTopColor, pow(h, 0.58));
+
+          // Soft atmospheric horizon glow band
+          float band = exp(-abs(d.y) * 14.0);
+          col += uSunColor * band * 0.28;
+
+          // Synthwave giant glowing sun / moon on the northern horizon
+          vec3 sunDir = normalize(vec3(0.18, 0.14, -1.0));
+          float sd = max(dot(d, sunDir), 0.0);
+          float sunDisc = smoothstep(0.986, 0.990, sd);
+          float sunHalo = pow(sd, 18.0) * 0.55 + pow(sd, 90.0) * 0.45;
+          col += mix(uSunColor, uSunCore, clamp((d.y - 0.04) * 5.0, 0.0, 1.0)) * sunHalo;
+          if (sunDisc > 0.0) {
+            float stripe = step(0.32, fract(d.y * 95.0)) + step(0.15, d.y);
+            vec3 discCol = mix(uSunColor, uSunCore, clamp((d.y - 0.05) * 6.0, 0.0, 1.0));
+            col = mix(col, discCol, sunDisc * clamp(stripe, 0.0, 1.0));
+          }
+
           if (uStarStrength > 0.01 && h > 0.08) {
-            vec2 grid = floor(vDir.xz / max(0.15, h) * 180.0);
+            vec2 grid = floor(d.xz / max(0.15, h) * 180.0);
             float n = hash(grid);
-            if (n > 0.996) {
-              col += vec3(0.85, 0.92, 1.0) * smoothstep(0.08, 0.35, h) * uStarStrength;
+            if (n > 0.9955) {
+              col += vec3(0.85, 0.93, 1.0) * smoothstep(0.08, 0.35, h) * uStarStrength;
             }
           }
           gl_FragColor = vec4(col, 1.0);
@@ -143,6 +165,8 @@ export class ThemeManager {
     if (this._skyUniforms) {
       this._skyUniforms.uTopColor.value.setHex(palette.skyTop);
       this._skyUniforms.uHorizonColor.value.setHex(palette.skyHorizon);
+      this._skyUniforms.uSunColor.value.setHex(palette.accentSecondary);
+      this._skyUniforms.uSunCore.value.setHex(palette.id === 'iron_dust' ? 0xffe49e : 0x7ef9ff);
       this._skyUniforms.uStarStrength.value = palette.stars;
     }
 

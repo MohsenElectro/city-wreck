@@ -220,6 +220,8 @@ export class CityMap {
     const accentTransforms = [];
     const lampPoleTransforms = [];
     const lampGlowTransforms = [];
+    const spireTransforms = [];
+    const billboardTransforms = [];
     const dummy = new THREE.Object3D();
 
     let padIdx = 0;
@@ -227,6 +229,8 @@ export class CityMap {
       for (let gz = 0; gz < gridCount; gz++) {
         const cx = -halfWorld + roadWidth * 0.5 + gx * cellSize + blockSize * 0.5;
         const cz = -halfWorld + roadWidth * 0.5 + gz * cellSize + blockSize * 0.5;
+        const distFromCenter = Math.hypot(gx - (gridCount - 1) * 0.5, gz - (gridCount - 1) * 0.5);
+        const isDowntown = distFromCenter < 2.6;
 
         this.blocks.push({ gx, gz, x: cx, z: cz, size: blockSize });
 
@@ -236,12 +240,13 @@ export class CityMap {
         dummy.updateMatrix();
         padInst.setMatrixAt(padIdx++, dummy.matrix);
 
-        // Place 2-3 buildings per block
+        // Place 2-3 varied architectural buildings per block
         const count = 2 + Math.floor(rng() * 2);
         for (let b = 0; b < count; b++) {
-          const bw = 24 + rng() * 22;
-          const bd = 24 + rng() * 22;
-          const bh = 18 + rng() * 68 + ((gx + gz) % 3 === 0 ? 22 : 0);
+          const bw = 22 + rng() * 24;
+          const bd = 22 + rng() * 24;
+          const heightBoost = isDowntown ? 38 + rng() * 45 : (rng() * 14);
+          const bh = 18 + rng() * 52 + heightBoost;
 
           const ox = (rng() - 0.5) * (blockSize - bw - 12);
           const oz = (rng() - 0.5) * (blockSize - bd - 12);
@@ -263,16 +268,58 @@ export class CityMap {
             halfD: bd * 0.5,
           });
 
-          // Rooftop emissive trim strip
-          if (rng() > 0.3) {
+          // Stepped setback upper tier for taller skyscrapers
+          const isStepped = bh > 52 && rng() > 0.35;
+          if (isStepped) {
+            const tw = bw * 0.62;
+            const td = bd * 0.62;
+            const th = 14 + rng() * 22;
+            const topY = bh + th * 0.5;
+            buildingTransforms.push({ x: bx, y: topY, z: bz, sx: tw, sy: th, sz: td });
+            accentTransforms.push({
+              x: bx,
+              y: bh + th + 0.5,
+              z: bz,
+              sx: tw + 0.8,
+              sy: 1.0,
+              sz: td + 0.8,
+              primary: rng() > 0.45,
+            });
+            // Glowing rooftop spire / antenna
+            if (rng() > 0.35) {
+              spireTransforms.push({ x: bx, y: bh + th + 9, z: bz, sy: 18, primary: rng() > 0.5 });
+            }
+          } else if (rng() > 0.25) {
             accentTransforms.push({
               x: bx,
               y: bh + 0.5,
               z: bz,
-              sx: bw + 0.6,
+              sx: bw + 0.7,
               sy: 0.9,
-              sz: bd + 0.6,
+              sz: bd + 0.7,
               primary: rng() > 0.45,
+            });
+          }
+
+          // Mid-height neon band & glowing facade billboard on tall buildings
+          if (bh > 42 && rng() > 0.45) {
+            accentTransforms.push({
+              x: bx,
+              y: bh * 0.52,
+              z: bz,
+              sx: bw + 0.9,
+              sy: 1.1,
+              sz: bd + 0.9,
+              primary: rng() > 0.5,
+            });
+            const faceZ = rng() > 0.5 ? bd * 0.5 + 0.7 : -(bd * 0.5 + 0.7);
+            billboardTransforms.push({
+              x: bx,
+              y: bh * 0.35 + 6,
+              z: bz + faceZ,
+              sx: Math.min(bw * 0.7, 16),
+              sy: 4.5 + rng() * 3.5,
+              primary: rng() > 0.5,
             });
           }
         }
@@ -420,6 +467,115 @@ export class CityMap {
     }
     rampInst.instanceMatrix.needsUpdate = true;
     this.group.add(rampInst);
+
+    // Instanced rooftop spires / antennas (1 draw call)
+    if (spireTransforms.length > 0) {
+      const spireMat = new THREE.MeshBasicMaterial({ color: palette.accentPrimary });
+      this._materials.spire = spireMat;
+      const spireGeo = new THREE.CylinderGeometry(0.18, 0.55, 1, 6);
+      const spireInst = new THREE.InstancedMesh(spireGeo, spireMat, spireTransforms.length);
+      for (let i = 0; i < spireTransforms.length; i++) {
+        const s = spireTransforms[i];
+        dummy.position.set(s.x, s.y, s.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, s.sy, 1);
+        dummy.updateMatrix();
+        spireInst.setMatrixAt(i, dummy.matrix);
+        spireInst.setColorAt(i, s.primary ? colorA : colorB);
+      }
+      spireInst.instanceMatrix.needsUpdate = true;
+      if (spireInst.instanceColor) spireInst.instanceColor.needsUpdate = true;
+      this.group.add(spireInst);
+    }
+
+    // Instanced glowing neon facade billboards (1 draw call)
+    if (billboardTransforms.length > 0) {
+      const billMat = new THREE.MeshBasicMaterial({ color: palette.accentSecondary });
+      this._materials.billboard = billMat;
+      const billGeo = new THREE.BoxGeometry(1, 1, 0.45);
+      const billInst = new THREE.InstancedMesh(billGeo, billMat, billboardTransforms.length);
+      for (let i = 0; i < billboardTransforms.length; i++) {
+        const bb = billboardTransforms[i];
+        dummy.position.set(bb.x, bb.y, bb.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(bb.sx, bb.sy, 1);
+        dummy.updateMatrix();
+        billInst.setMatrixAt(i, dummy.matrix);
+        billInst.setColorAt(i, bb.primary ? colorA : colorB);
+      }
+      billInst.instanceMatrix.needsUpdate = true;
+      if (billInst.instanceColor) billInst.instanceColor.needsUpdate = true;
+      this.group.add(billInst);
+    }
+
+    // Neon highway arches over major avenues (1 draw call)
+    const archCoords = [];
+    for (let i = 1; i < gridCount; i += 2) {
+      const rx = -halfWorld + i * cellSize;
+      for (let j = 2; j < gridCount - 1; j += 3) {
+        const rz = -halfWorld + j * cellSize + blockSize * 0.5;
+        archCoords.push({ x: rx, z: rz, rotY: 0 });
+      }
+    }
+    if (archCoords.length > 0) {
+      const archGeo = new THREE.BoxGeometry(roadWidth + 2, 1.4, 1.4);
+      const archMat = new THREE.MeshBasicMaterial({ color: palette.accentPrimary });
+      this._materials.arch = archMat;
+      const archInst = new THREE.InstancedMesh(archGeo, archMat, archCoords.length);
+      const legGeo = new THREE.BoxGeometry(1.4, 18, 1.4);
+      const legInst = new THREE.InstancedMesh(legGeo, archMat, archCoords.length * 2);
+      for (let i = 0; i < archCoords.length; i++) {
+        const a = archCoords[i];
+        dummy.position.set(a.x, 18, a.z);
+        dummy.rotation.set(0, a.rotY, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        archInst.setMatrixAt(i, dummy.matrix);
+        archInst.setColorAt(i, i % 2 === 0 ? colorA : colorB);
+
+        dummy.position.set(a.x - roadWidth * 0.5, 9, a.z);
+        dummy.updateMatrix();
+        legInst.setMatrixAt(i * 2, dummy.matrix);
+        legInst.setColorAt(i * 2, i % 2 === 0 ? colorA : colorB);
+
+        dummy.position.set(a.x + roadWidth * 0.5, 9, a.z);
+        dummy.updateMatrix();
+        legInst.setMatrixAt(i * 2 + 1, dummy.matrix);
+        legInst.setColorAt(i * 2 + 1, i % 2 === 0 ? colorA : colorB);
+      }
+      archInst.instanceMatrix.needsUpdate = true;
+      legInst.instanceMatrix.needsUpdate = true;
+      if (archInst.instanceColor) archInst.instanceColor.needsUpdate = true;
+      if (legInst.instanceColor) legInst.instanceColor.needsUpdate = true;
+      this.group.add(archInst);
+      this.group.add(legInst);
+    }
+
+    // Distant low-poly horizon mountain ring (1 draw call)
+    const mtnCount = 28;
+    const mtnGeo = new THREE.ConeGeometry(1, 1, 5);
+    const mtnMat = new THREE.MeshStandardMaterial({
+      color: palette.ground,
+      emissive: palette.accentSecondary,
+      emissiveIntensity: 0.08,
+      roughness: 0.9,
+      metalness: 0.1,
+    });
+    this._materials.mountain = mtnMat;
+    const mtnInst = new THREE.InstancedMesh(mtnGeo, mtnMat, mtnCount);
+    for (let i = 0; i < mtnCount; i++) {
+      const ang = (i / mtnCount) * Math.PI * 2;
+      const dist = halfWorld + 220 + rng() * 140;
+      const h = 110 + rng() * 150;
+      const w = 130 + rng() * 90;
+      dummy.position.set(Math.cos(ang) * dist, h * 0.45, Math.sin(ang) * dist);
+      dummy.rotation.set(0, rng() * Math.PI, 0);
+      dummy.scale.set(w, h, w);
+      dummy.updateMatrix();
+      mtnInst.setMatrixAt(i, dummy.matrix);
+    }
+    mtnInst.instanceMatrix.needsUpdate = true;
+    this.group.add(mtnInst);
 
     // Outer perimeter barrier ring (4 walls, 1 instanced draw call)
     const wallMat = new THREE.MeshStandardMaterial({ color: palette.accentSecondary, emissive: palette.accentSecondary, emissiveIntensity: 0.35 });
