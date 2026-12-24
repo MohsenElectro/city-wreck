@@ -126,18 +126,15 @@ export class ClientModeManager {
           this.finishOrder.push({ id: e.id, rank, time: this.elapsed });
           if (rank === 1) {
             this.winnerId = e.id;
-            this.graceCountdown = 20;
-            this.roundTime = Math.min(this.roundTime, this.elapsed + this.graceCountdown);
+          }
+          // End immediately when the local player reaches the destination
+          if (e.isLocal) {
+            this.finished = true;
+            return { ended: true, winnerId: this.winnerId, reason: 'destination', checkpointHit: null, finishOrder: this.finishOrder };
           }
         }
       }
-      if (this.finishOrder.length > 0) {
-        const aliveUnfinished = entities.filter((e) => e.alive && !this._finishedSet.has(e.id));
-        if (aliveUnfinished.length === 0) {
-          this.finished = true;
-          return { ended: true, winnerId: this.winnerId, reason: 'destination', checkpointHit: null, finishOrder: this.finishOrder };
-        }
-      }
+      // Do NOT end early for bots arriving first — wait until local player finishes (or round timer runs out).
     } else if (this.modeId === 'checkpoint_chaos') {
       for (const e of entities) {
         if (!e.alive) continue;
@@ -208,6 +205,9 @@ export class ClientModeManager {
           if (bk !== ak) return bk - ak;
         }
         if (this.modeId === 'point_to_point') {
+          const af = a.finishRank || Infinity;
+          const bf = b.finishRank || Infinity;
+          if (af !== bf) return af - bf;
           if (a.alive !== b.alive) return a.alive ? -1 : 1;
           const da = this.getDistanceToTarget(a.x, a.z);
           const db = this.getDistanceToTarget(b.x, b.z);
