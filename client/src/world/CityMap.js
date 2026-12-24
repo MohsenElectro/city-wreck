@@ -32,40 +32,64 @@ function createRng(seed) {
 function createBuildingWindowTexture(accentHex = 0x00e5ff, secondaryHex = 0xff2bd6) {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 256;
+  c.width = 256;
+  c.height = 512;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#181a30';
+
+  // Subtle vertical sky-reflection glass curtain wall gradient
+  const grad = ctx.createLinearGradient(0, 0, 0, c.height);
+  grad.addColorStop(0, '#2a3a5c');
+  grad.addColorStop(0.45, '#19263d');
+  grad.addColorStop(1, '#101627');
+  ctx.fillStyle = grad;
   ctx.fillRect(0, 0, c.width, c.height);
 
   const a = '#' + accentHex.toString(16).padStart(6, '0');
   const b = '#' + secondaryHex.toString(16).padStart(6, '0');
-  const cols = 8;
-  const rows = 20;
+  const cols = 10;
+  const rows = 28;
   const cw = c.width / cols;
   const rh = c.height / rows;
+
+  // Horizontal lit floor slabs & glass window mullions
   for (let r = 0; r < rows; r++) {
+    const isMechFloor = r % 7 === 0;
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = isMechFloor ? '#42526e' : '#2b3852';
+    ctx.fillRect(0, r * rh, c.width, isMechFloor ? 4 : 2);
+
+    const floorBright = (Math.sin(r * 3.7) * 0.5 + 0.5) > 0.35;
     for (let col = 0; col < cols; col++) {
       const seed = Math.sin(r * 19.7 + col * 73.1) * 43758.5453;
       const frac = seed - Math.floor(seed);
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = r % 5 === 0 ? '#364052' : '#252d41';
-      ctx.fillRect(col * cw, r * rh, cw, 1);
-      ctx.fillStyle = '#0b1121';
-      ctx.fillRect(col * cw + 1, r * rh + 2, cw - 2, rh - 3);
-      if (frac > 0.48) {
-        ctx.fillStyle = frac > 0.86 ? b : frac > 0.62 ? a : '#ffe9b8';
-        ctx.globalAlpha = 0.32 + 0.6 * Math.abs(Math.sin(r * 7));
-        ctx.fillRect(col * cw + 2, r * rh + 3, cw - 4, rh - 6);
-        ctx.fillStyle = '#121827';
-        ctx.fillRect(col * cw + 7, r * rh + 3, 1, rh - 6);
+
+      // Base reflective glass pane
+      ctx.fillStyle = '#152238';
+      ctx.globalAlpha = 0.85;
+      ctx.fillRect(col * cw + 2, r * rh + 3, cw - 4, rh - 5);
+
+      if (!isMechFloor && floorBright && frac > 0.36) {
+        const useTint = frac > 0.88 ? b : frac > 0.64 ? a : '#ffdca8';
+        ctx.fillStyle = useTint;
+        ctx.globalAlpha = 0.28 + (frac * 0.42);
+        ctx.fillRect(col * cw + 2, r * rh + 3, cw - 4, rh - 5);
+        // Window glint highlight along upper pane
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = 0.14;
+        ctx.fillRect(col * cw + 2, r * rh + 3, cw - 4, 2);
       }
+
+      // Crisp vertical structural mullion
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#0f1626';
+      ctx.fillRect(col * cw, r * rh, 2, rh);
     }
   }
   ctx.globalAlpha = 1;
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -217,11 +241,13 @@ export class CityMap {
 
     // Building data generation
     const buildingTransforms = [];
+    const roundTowerTransforms = [];
     const accentTransforms = [];
     const lampPoleTransforms = [];
     const lampGlowTransforms = [];
     const spireTransforms = [];
     const billboardTransforms = [];
+    const treeTransforms = [];
     const dummy = new THREE.Object3D();
 
     let padIdx = 0;
@@ -253,7 +279,11 @@ export class CityMap {
           const bx = cx + ox;
           const bz = cz + oz;
 
-          buildingTransforms.push({ x: bx, y: bh * 0.5, z: bz, sx: bw, sy: bh, sz: bd });
+          if (bh > 52 && rng() > 0.68) {
+            roundTowerTransforms.push({ x: bx, y: bh * 0.5, z: bz, r: Math.min(bw, bd) * 0.5, h: bh });
+          } else {
+            buildingTransforms.push({ x: bx, y: bh * 0.5, z: bz, sx: bw, sy: bh, sz: bd });
+          }
           this.buildingAABBs.push({
             minX: bx - bw * 0.5,
             maxX: bx + bw * 0.5,
@@ -324,7 +354,7 @@ export class CityMap {
           }
         }
 
-        // Sparse streetlights at block corners
+        // Sparse streetlights & stylized low-poly trees at block corners
         if ((gx + gz) % 2 === 0) {
           const corners = [
             [cx - blockSize * 0.48, cz - blockSize * 0.48],
@@ -333,6 +363,15 @@ export class CityMap {
           for (const [lx, lz] of corners) {
             lampPoleTransforms.push({ x: lx, y: 4.5, z: lz });
             lampGlowTransforms.push({ x: lx, y: 9.1, z: lz });
+          }
+        }
+        const treeSpots = [
+          [cx - blockSize * 0.44, cz - blockSize * 0.22],
+          [cx + blockSize * 0.44, cz + blockSize * 0.22],
+        ];
+        for (const [tx, tz] of treeSpots) {
+          if (rng() > 0.28) {
+            treeTransforms.push({ x: tx, z: tz, s: 0.85 + rng() * 0.55, rot: rng() * Math.PI * 2 });
           }
         }
       }
@@ -366,6 +405,57 @@ export class CityMap {
     }
     bInst.instanceMatrix.needsUpdate = true;
     this.group.add(bInst);
+
+    // Cylindrical glass skyscraper towers (1 draw call) for silhouette variety
+    if (roundTowerTransforms.length > 0) {
+      const rGeo = new THREE.CylinderGeometry(1, 1, 1, 14);
+      const rInst = new THREE.InstancedMesh(rGeo, buildingMat, roundTowerTransforms.length);
+      for (let i = 0; i < roundTowerTransforms.length; i++) {
+        const rt = roundTowerTransforms[i];
+        dummy.position.set(rt.x, rt.y, rt.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(rt.r, rt.h, rt.r);
+        dummy.updateMatrix();
+        rInst.setMatrixAt(i, dummy.matrix);
+      }
+      rInst.instanceMatrix.needsUpdate = true;
+      this.group.add(rInst);
+    }
+
+    // Stylized low-poly boulevard palms/trees (2 draw calls: trunks + crowns)
+    if (treeTransforms.length > 0) {
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5d4634, roughness: 0.9, metalness: 0.05 });
+      const leafColor = palette.id === 'iron_dust' ? 0x6b7a38 : 0x1e8f70;
+      const leafMat = new THREE.MeshStandardMaterial({
+        color: leafColor,
+        roughness: 0.72,
+        metalness: 0.08,
+        flatShading: true,
+      });
+      this._materials.treeLeaf = leafMat;
+      const trunkGeo = new THREE.CylinderGeometry(0.28, 0.45, 7.5, 6);
+      const crownGeo = new THREE.ConeGeometry(3.4, 5.2, 6);
+      const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treeTransforms.length);
+      const crownInst = new THREE.InstancedMesh(crownGeo, leafMat, treeTransforms.length);
+      for (let i = 0; i < treeTransforms.length; i++) {
+        const tr = treeTransforms[i];
+        dummy.position.set(tr.x, 3.75 * tr.s, tr.z);
+        dummy.rotation.set(0, tr.rot, 0);
+        dummy.scale.setScalar(tr.s);
+        dummy.updateMatrix();
+        trunkInst.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(tr.x, 8.2 * tr.s, tr.z);
+        dummy.rotation.set(0, tr.rot + 0.5, 0);
+        dummy.scale.set(tr.s, tr.s * 0.95, tr.s);
+        dummy.updateMatrix();
+        crownInst.setMatrixAt(i, dummy.matrix);
+      }
+      trunkInst.instanceMatrix.needsUpdate = true;
+      crownInst.instanceMatrix.needsUpdate = true;
+      this.group.add(trunkInst);
+      this.group.add(crownInst);
+    }
 
     // Instanced Emissive Accent Strips (1 draw call)
     const accentMat = new THREE.MeshBasicMaterial({ color: palette.accentPrimary });

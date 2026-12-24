@@ -50,6 +50,12 @@ export class VehicleRenderer {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
+    this.contactShadowMat = this._createContactShadowMat();
+    this.contactShadowGeo = new THREE.PlaneGeometry(3.2, 5.8);
+    this.contactShadowGeo.rotateX(-Math.PI / 2);
+    this.wingTextMat = this._createWingTextMat();
+    this.exhaustGeo = new THREE.CylinderGeometry(0.14, 0.16, 0.36, 10);
+    this.exhaustGeo.rotateX(Math.PI / 2);
     this.wreckMat = new THREE.MeshStandardMaterial({ color: 0x1d1a18, roughness: 0.95, metalness: 0.15 });
   }
 
@@ -109,7 +115,10 @@ export class VehicleRenderer {
       wingR.position.x = 0.72;
       const wingTop = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.1, 0.52), accentMat);
       wingTop.position.set(0, 1.2, -1.95);
-      bodyGroup.add(wingL, wingR, wingTop);
+      const wingPlate = new THREE.Mesh(new THREE.PlaneGeometry(1.92, 0.34), this.wingTextMat);
+      wingPlate.position.set(0, 1.18, -2.22);
+      wingPlate.rotation.y = Math.PI;
+      bodyGroup.add(wingL, wingR, wingTop, wingPlate);
 
       // Front splitter
       const splitter = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.1, 0.45), accentMat);
@@ -208,7 +217,9 @@ export class VehicleRenderer {
     diffuser.position.set(0, 0.47, zBack);
     const lightBar = new THREE.Mesh(new THREE.BoxGeometry(lightX * 2, 0.046, 0.08), this.taillightMat);
     lightBar.position.set(0, 0.78, zBack);
-    bodyGroup.add(hlL, hlR, tlL, tlR, diffuser, lightBar);
+    const centerExhaust = new THREE.Mesh(this.exhaustGeo, this.metalMat);
+    centerExhaust.position.set(0, 0.54, zBack - 0.12);
+    bodyGroup.add(hlL, hlR, tlL, tlR, diffuser, lightBar, centerExhaust);
 
     // Nitro exhaust flames (hidden when inactive)
     const flameL = new THREE.Mesh(this.flameGeo, this.flameMat);
@@ -217,6 +228,11 @@ export class VehicleRenderer {
     const flameR = flameL.clone();
     flameR.position.x = 0.48;
     bodyGroup.add(flameL, flameR);
+
+    // Soft contact shadow directly under the car (zero GPU shadowMap cost)
+    const contactShadow = new THREE.Mesh(this.contactShadowGeo, this.contactShadowMat);
+    contactShadow.position.y = 0.04;
+    group.add(contactShadow);
 
     // Neon underglow plane underneath car for crisp street contrast
     const underglowMat = new THREE.MeshBasicMaterial({
@@ -267,6 +283,46 @@ export class VehicleRenderer {
     };
 
     return group;
+  }
+
+  _createContactShadowMat() {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(64, 64, 8, 64, 64, 62);
+    g.addColorStop(0, 'rgba(0,0,0,0.82)');
+    g.addColorStop(0.55, 'rgba(0,0,0,0.48)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+    return new THREE.MeshBasicMaterial({
+      map: new THREE.CanvasTexture(c),
+      transparent: true,
+      depthWrite: false,
+    });
+  }
+
+  _createWingTextMat() {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 64;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#0e1118';
+    ctx.fillRect(0, 0, 256, 64);
+    ctx.fillStyle = '#ff2a6d';
+    ctx.fillRect(0, 0, 16, 64);
+    ctx.fillRect(240, 0, 16, 64);
+    ctx.fillStyle = '#00e5ff';
+    ctx.fillRect(0, 56, 256, 8);
+    ctx.font = 'italic 900 32px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('/// WRECK ///', 128, 30);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.MeshBasicMaterial({ map: tex });
   }
 
   _createLightWash() {
