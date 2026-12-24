@@ -54,6 +54,8 @@ export class VehicleRenderer {
     this.contactShadowGeo = new THREE.PlaneGeometry(3.2, 5.8);
     this.contactShadowGeo.rotateX(-Math.PI / 2);
     this.wingTextMat = this._createWingTextMat();
+    this.plateMat = this._createPlateMat();
+    this.exhaustRingMat = new THREE.MeshBasicMaterial({ color: 0xff7a1a });
     this.exhaustGeo = new THREE.CylinderGeometry(0.14, 0.16, 0.36, 10);
     this.exhaustGeo.rotateX(Math.PI / 2);
     this.wreckMat = new THREE.MeshStandardMaterial({ color: 0x1d1a18, roughness: 0.95, metalness: 0.15 });
@@ -217,9 +219,19 @@ export class VehicleRenderer {
     diffuser.position.set(0, 0.47, zBack);
     const lightBar = new THREE.Mesh(new THREE.BoxGeometry(lightX * 2, 0.046, 0.08), this.taillightMat);
     lightBar.position.set(0, 0.78, zBack);
-    const centerExhaust = new THREE.Mesh(this.exhaustGeo, this.metalMat);
-    centerExhaust.position.set(0, 0.54, zBack - 0.12);
-    bodyGroup.add(hlL, hlR, tlL, tlR, diffuser, lightBar, centerExhaust);
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.32), this.plateMat);
+    plate.position.set(0, 0.62, zBack - 0.05);
+    plate.rotation.y = Math.PI;
+    // Quad sports exhausts with glowing amber inner rings (Shuto-style hero rear)
+    for (const ex of [-0.68, -0.44, 0.44, 0.68]) {
+      const pipe = new THREE.Mesh(this.exhaustGeo, this.metalMat);
+      pipe.position.set(ex, 0.42, zBack - 0.11);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.08, 0.12, 10), this.exhaustRingMat);
+      ring.position.set(ex, 0.42, zBack - 0.30);
+      ring.rotation.y = Math.PI;
+      bodyGroup.add(pipe, ring);
+    }
+    bodyGroup.add(hlL, hlR, tlL, tlR, diffuser, lightBar, plate);
 
     // Nitro exhaust flames (hidden when inactive)
     const flameL = new THREE.Mesh(this.flameGeo, this.flameMat);
@@ -283,6 +295,28 @@ export class VehicleRenderer {
     };
 
     return group;
+  }
+
+  _createPlateMat() {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 64;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#f2f5f9';
+    ctx.fillRect(0, 0, 128, 64);
+    ctx.strokeStyle = '#1d2432';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, 120, 56);
+    ctx.fillStyle = '#0e7490';
+    ctx.fillRect(4, 4, 120, 16);
+    ctx.font = 'bold 28px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#0f172a';
+    ctx.fillText('CW-88', 64, 42);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.MeshBasicMaterial({ map: tex });
   }
 
   _createContactShadowMat() {

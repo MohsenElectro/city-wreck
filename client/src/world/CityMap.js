@@ -94,6 +94,37 @@ function createBuildingWindowTexture(accentHex = 0x00e5ff, secondaryHex = 0xff2b
   return tex;
 }
 
+function createBillboardTexture(accentHex = 0x00e5ff, secondaryHex = 0xff5a2c) {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 160;
+  const ctx = c.getContext('2d');
+  const a = '#' + accentHex.toString(16).padStart(6, '0');
+  const b = '#' + secondaryHex.toString(16).padStart(6, '0');
+  const g = ctx.createLinearGradient(0, 0, 512, 160);
+  g.addColorStop(0, '#0c1324');
+  g.addColorStop(0.5, '#1b1026');
+  g.addColorStop(1, '#0d1a2c');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 160);
+  ctx.strokeStyle = a;
+  ctx.lineWidth = 8;
+  ctx.strokeRect(8, 8, 496, 144);
+  ctx.fillStyle = b;
+  ctx.fillRect(24, 122, 464, 12);
+  ctx.font = 'italic 900 72px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = b;
+  ctx.shadowBlur = 18;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText('TURBO // NEON', 256, 68);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 /**
  * Generate a procedural asphalt road grid CanvasTexture with lane markings and glowing kerbs.
  * @param {number} accentHex
@@ -122,15 +153,25 @@ function createRoadGridTexture(accentHex = 0x00e5ff, secondaryHex = 0xff2bd6) {
   // Glowing sidewalk kerbs at 28..31px and 225..228px (X and Y axes)
   // Rotate one approach to draw all four sides without painting across the junction.
   for (let side = 0; side < 4; side++) {
+    // Rain-slicked wet neon reflection streaks along road edges
+    const refGrad = ctx.createLinearGradient(29, 0, 29, 28);
+    refGrad.addColorStop(0, side % 2 ? 'rgba(255,90,44,0.0)' : 'rgba(0,229,255,0.0)');
+    refGrad.addColorStop(0.75, side % 2 ? 'rgba(255,90,44,0.18)' : 'rgba(0,229,255,0.22)');
+    refGrad.addColorStop(1, side % 2 ? 'rgba(255,90,44,0.42)' : 'rgba(0,229,255,0.46)');
+    ctx.fillStyle = refGrad;
+    ctx.fillRect(29, 2, 198, 28);
+
     ctx.save();
     ctx.shadowColor = ctx.fillStyle = side % 2 ? b : a;
-    ctx.shadowBlur = 25;
+    ctx.shadowBlur = 22;
     ctx.fillRect(29, 28, 198, 2);
     ctx.restore();
-    ctx.fillStyle = '#ffdc8e';
-    ctx.fillRect(40, 0.45, 176, 0.45);
-    ctx.fillStyle = '#e3edff99';
-    for (let t = 44; t < 214; t += 21) ctx.fillRect(t, 14, 9, 0.6);
+    // Double amber centerline
+    ctx.fillStyle = '#ffcb47';
+    ctx.fillRect(40, 0.25, 176, 0.55);
+    ctx.fillRect(40, 1.35, 176, 0.55);
+    ctx.fillStyle = '#e3edffaa';
+    for (let t = 44; t < 214; t += 21) ctx.fillRect(t, 14, 9, 0.65);
     for (let t = 1; t < 26; t += 4) {
       ctx.fillRect(31, t, 6, 2);
       ctx.fillRect(219, t, 6, 2);
@@ -457,6 +498,30 @@ export class CityMap {
       this.group.add(crownInst);
     }
 
+    // Pink sakura accent trees alongside selected avenues (1 extra draw call)
+    if (treeTransforms.length > 0 && palette.id === 'neon_night') {
+      const sakuraMat = new THREE.MeshStandardMaterial({
+        color: 0xff80b5,
+        emissive: 0x3d1026,
+        emissiveIntensity: 0.4,
+        roughness: 0.75,
+        flatShading: true,
+      });
+      const sakuraGeo = new THREE.DodecahedronGeometry(3.2, 0);
+      const sakuraCount = Math.ceil(treeTransforms.length / 2);
+      const sakuraInst = new THREE.InstancedMesh(sakuraGeo, sakuraMat, sakuraCount);
+      for (let i = 0; i < sakuraCount; i++) {
+        const tr = treeTransforms[i * 2];
+        dummy.position.set(tr.x, 8.6 * tr.s, tr.z);
+        dummy.rotation.set(0, tr.rot, 0);
+        dummy.scale.set(tr.s * 1.15, tr.s * 0.85, tr.s * 1.15);
+        dummy.updateMatrix();
+        sakuraInst.setMatrixAt(i, dummy.matrix);
+      }
+      sakuraInst.instanceMatrix.needsUpdate = true;
+      this.group.add(sakuraInst);
+    }
+
     // Instanced Emissive Accent Strips (1 draw call)
     const accentMat = new THREE.MeshBasicMaterial({ color: palette.accentPrimary });
     this._materials.accent = accentMat;
@@ -555,9 +620,10 @@ export class CityMap {
       this.group.add(spireInst);
     }
 
-    // Instanced glowing neon facade billboards (1 draw call)
+    // Instanced glowing neon facade billboards with crisp signage texture (1 draw call)
     if (billboardTransforms.length > 0) {
-      const billMat = new THREE.MeshBasicMaterial({ color: palette.accentSecondary });
+      const billTex = createBillboardTexture(palette.accentPrimary, palette.accentSecondary);
+      const billMat = new THREE.MeshBasicMaterial({ color: 0xffffff, map: billTex || null });
       this._materials.billboard = billMat;
       const billGeo = new THREE.BoxGeometry(1, 1, 0.45);
       const billInst = new THREE.InstancedMesh(billGeo, billMat, billboardTransforms.length);
@@ -568,10 +634,8 @@ export class CityMap {
         dummy.scale.set(bb.sx, bb.sy, 1);
         dummy.updateMatrix();
         billInst.setMatrixAt(i, dummy.matrix);
-        billInst.setColorAt(i, bb.primary ? colorA : colorB);
       }
       billInst.instanceMatrix.needsUpdate = true;
-      if (billInst.instanceColor) billInst.instanceColor.needsUpdate = true;
       this.group.add(billInst);
     }
 
